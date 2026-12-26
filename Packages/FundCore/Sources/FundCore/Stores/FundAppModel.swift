@@ -58,6 +58,7 @@ public final class FundAppModel {
             api: api,
             trackingErrors: trackingErrors,
             seedQuote: seed.quote,
+            seedTimestamp: seed.timestamp,
             seedFee: seed.fee
         )
         details[code] = store

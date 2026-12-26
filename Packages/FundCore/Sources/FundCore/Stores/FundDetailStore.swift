@@ -49,6 +49,7 @@ public final class FundDetailStore: Identifiable {
         api: FundAPI,
         trackingErrors: TrackingErrorProvider,
         seedQuote: Quote? = nil,
+        seedTimestamp: String? = nil,
         seedFee: String? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -57,7 +58,7 @@ public final class FundDetailStore: Identifiable {
         self.trackingErrors = trackingErrors
         self.now = now
         realtime = seedQuote
-        realtimeClock = QuoteClock(seedQuote?.timestamp)
+        realtimeClock = QuoteClock(seedQuote?.timestamp ?? seedTimestamp)
         quote = seedQuote.map { DetailQuote(realtime: $0, snapshot: nil) }
         feeText = seedFee ?? FundFormat.placeholder
         trackingErrorText = meta.index.hasBenchmark

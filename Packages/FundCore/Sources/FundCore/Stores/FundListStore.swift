@@ -89,9 +89,9 @@ public final class FundListStore {
         if notice?.id == id { notice = nil }
     }
 
-    /// 供详情页先行展示的实时行情与费率。
-    func seed(for code: String) -> (quote: Quote?, fee: String?) {
-        (quotes[code], fees[code])
+    /// 缺报时仍将最近有效行情时间传给首次打开的详情。
+    func seed(for code: String) -> (quote: Quote?, fee: String?, timestamp: String?) {
+        (quotes[code], fees[code], quoteClocks[code]?.latest)
     }
 
     /// 回退时保留的旧价仍可展示，但不能当成本轮新报价同步给详情。
@@ -180,7 +180,7 @@ public final class FundListStore {
                 if quoteClocks[item.code, default: QuoteClock()].accept(item.timestamp) {
                     incoming[item.code] = item
                 } else {
-                    incoming[item.code] = incoming[item.code] ?? quotes[item.code]
+                    incoming[item.code] = quotes[item.code]
                     retainedCodes.insert(item.code)
                 }
             }

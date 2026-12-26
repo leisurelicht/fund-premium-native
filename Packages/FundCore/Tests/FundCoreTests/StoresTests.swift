@@ -342,6 +342,52 @@ final class StoresTests: XCTestCase {
         stub.on("513100/quote", json: #"{"data":{"market_price":2.2}}"#)
     }
 
+    func testNewDetailInheritsQuoteClockAfterMissingRow() async {
+        let h = makeHarness()
+        let model = FundAppModel(api: h.api, defaults: h.defaults)
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await model.list.refresh()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes(excluding: ["513100"]))
+        await model.list.refresh()
+        XCTAssertNil(model.list.seed(for: "513100").quote)
+
+        let detail = model.detail(for: "513100")!
+        for time in ["20260104150003", ""] {
+            let row = Fixture.quoteLine(price: "1.900").replacingOccurrences(of: "20260105150003", with: time)
+            h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(row))
+            await detail.refresh()
+            XCTAssertNil(detail.quote)
+            XCTAssertNil(detail.lastUpdate)
+        }
+        h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(Fixture.quoteLine()))
+        await detail.refresh()
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        model.list.stop()
+    }
+
+    func testDuplicateRowsSyncNewestQuoteInEitherOrder() async {
+        let old = Fixture.quoteLine(price: "1.900").replacingOccurrences(of: "20260105", with: "20260104")
+        let new = Fixture.quoteLine(price: "2.300").replacingOccurrences(of: "20260105", with: "20260106")
+        for batch in [old + new, new + old] {
+            let h = makeHarness()
+            let model = FundAppModel(api: h.api, defaults: h.defaults)
+            h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+            await model.list.refresh()
+            model.open("513100")
+            let detail = model.detail(for: "513100")!
+            h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(batch))
+            await model.list.refresh()
+            XCTAssertFalse(model.list.isStale)
+            XCTAssertEqual(model.list.freshQuote(for: "513100")?.price, 2.3)
+            model.syncFeaturedDetail()
+            XCTAssertEqual(detail.quote?.priceText, "2.300")
+            await detail.refresh()
+            XCTAssertFalse(detail.isStale)
+            XCTAssertEqual(detail.quote?.priceText, "2.300")
+            model.list.stop()
+        }
+    }
+
     func testQuoteClockSurvivesMissingAndUndatedRows() async {
         let h = makeHarness()
         stubDetail(h.stub)

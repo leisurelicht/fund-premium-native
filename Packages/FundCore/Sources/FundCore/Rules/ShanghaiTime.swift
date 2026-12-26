@@ -58,7 +58,7 @@ public enum ShanghaiTime {
 
 /// 只比较同源、同精度、已规范化的北京时间。已有有效时间后，未知时间不能替换它。
 struct QuoteClock {
-    private var latest: String?
+    private(set) var latest: String?
 
     init(_ initial: String? = nil) { latest = initial }
 

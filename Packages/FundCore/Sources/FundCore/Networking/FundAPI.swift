@@ -23,8 +23,12 @@ public struct FundAPI: Sendable {
         guard let text = QuoteParser.decode(response.body) else {
             throw FundAPIError.badResponse(label: label, status: response.status)
         }
-        let requested = Set(funds.map(\.code))
-        let quotes = QuoteParser.parse(text).filter { requested.contains($0.code) && $0.price != nil }
+        // 同一代码可能重复返回。先选出本批最新有效价，再由各 store 与历史时间比较。
+        let priced = QuoteParser.parse(text).filter { $0.price != nil }
+        let newest = Dictionary(priced.map { ($0.code, $0) }, uniquingKeysWith: { first, next in
+            (first.timestamp ?? "") > (next.timestamp ?? "") ? first : next
+        })
+        let quotes = funds.compactMap { newest[$0.code] }
         if quotes.isEmpty { throw FundAPIError.noData("行情数据为空") }
         return quotes
     }
