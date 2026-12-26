@@ -805,6 +805,64 @@ final class StoresTests: XCTestCase {
         XCTAssertNotNil(detail.notice)
     }
 
+    func testIncompleteFeesStayUnavailableUntilManualRetry() async {
+        let h = makeHarness()
+        defer { h.list.stop() }
+        stubDetail(h.stub)
+        h.stub.on("/funds/513100", json: #"{"data":{"fund":{"fees":[{"rate_pct":0.6},{}]}}}"#)
+        let detail = makeDetail(h)
+        await h.list.refresh()
+        await waitUntil("列表已请求其他费率") { h.list.seed(for: "159501").fee != nil }
+        await detail.refresh()
+        XCTAssertEqual(detail.feeText, "--")
+        XCTAssertEqual(h.list.currentCards.first { $0.id == "513100" }?.feeText, "--")
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        h.stub.on("/funds/513100", json: #"{"data":{"fund":{"fees":[{"rate_pct":0}]}}}"#)
+        await h.list.refresh(manual: true)
+        await waitUntil("重新取得显式零费率") { h.list.seed(for: "513100").fee == "0.00%" }
+        await detail.refresh()
+        XCTAssertEqual(detail.feeText, "0.00%")
+        h.stub.on("/funds/513100", json: #"{"data":{"fund":{"fees":[]}}}"#)
+        h.clock.date += 86400
+        await h.list.refresh()
+        await waitUntil("跨日无有效明细时移除原费率") { h.list.seed(for: "513100").fee == nil }
+        await detail.refresh()
+        XCTAssertEqual(detail.feeText, "--")
+    }
+
+    func testBrokenKlineIsLocalAndRetainedChartHasCutoff() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        let broken = #"{"code":0,"data":{"sh513100":{"day":[["2026-01-06",2,2,1,3,1],["2026-01-07","2bad",2,3,1,1]]}}}"#
+        h.stub.on("fqkline", json: broken)
+        await detail.refresh()
+        XCTAssertNil(detail.priceChart)
+        XCTAssertTrue(detail.priceChartRefreshFailed)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        XCTAssertNotNil(detail.premiumChart)
+        stubDetail(h.stub)
+        await detail.refresh()
+        XCTAssertFalse(detail.priceChartRefreshFailed)
+        let original = detail.priceChart
+        XCTAssertEqual(original?.asOfDate, "2026-01-05")
+        for response in [broken, #"{"code":0,"data":{"sh513100":{"day":[["2026-01-04",2,2,3,1,1]]}}}"#] {
+            h.stub.on("fqkline", json: response)
+            await detail.refresh()
+            XCTAssertEqual(detail.priceChart, original)
+            XCTAssertTrue(detail.priceChartRefreshFailed)
+            XCTAssertFalse(detail.isStale)
+        }
+        h.stub.on("fqkline", json: "", status: 501)
+        await detail.refresh()
+        XCTAssertEqual(detail.priceChart, original)
+        XCTAssertTrue(detail.priceChartRefreshFailed)
+        h.stub.on("fqkline", json: #"{"code":0,"data":{"sh513100":{"day":[["2026-01-06",2,2,3,1,1]]}}}"#)
+        await detail.refresh()
+        XCTAssertEqual(detail.priceChart?.asOfDate, "2026-01-06")
+        XCTAssertFalse(detail.priceChartRefreshFailed)
+    }
+
     func testSlowKlineDoesNotBlockOtherSections() async {
         let h = makeHarness()
         stubDetail(h.stub)

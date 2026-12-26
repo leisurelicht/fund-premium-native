@@ -93,8 +93,13 @@ public struct FundAPI: Sendable {
     /// 各项费率之和（管理费 + 托管费），单位 %。
     public func totalFee(code: String) async throws -> Double {
         let payload: ObjectPayload<FundDetailBody> = try await qdii("基金详情", "/funds/\(code)")
-        guard let fund = payload.data?.fund else { throw FundAPIError.noData("QDII Lens 基金详情数据为空") }
-        return fund.fees.compactMap(\.ratePct).reduce(0, +)
+        guard let fees = payload.data?.fund?.fees, !fees.isEmpty,
+              fees.allSatisfy({ $0.ratePct.isFinite && $0.ratePct >= 0 }) else {
+            throw FundAPIError.noData("QDII Lens 基金详情数据为空")
+        }
+        let sum = fees.reduce(0.0) { $0 + $1.ratePct }
+        guard sum.isFinite else { throw FundAPIError.noData("QDII Lens 费率无效") }
+        return sum
     }
 
     // MARK: 请求

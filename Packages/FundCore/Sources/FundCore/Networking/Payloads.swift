@@ -225,23 +225,14 @@ struct BenchmarkBody: Decodable {
 
 struct FundDetailBody: Decodable {
     struct Fund: Decodable {
+        // 总费率需要完整明细，不能用容错数组静默丢掉异常项。
         struct Fee: Decodable {
-            let ratePct: Double?
+            let ratePct: Double
 
             private enum CodingKeys: String, CodingKey { case ratePct = "rate_pct" }
-
-            init(from decoder: Decoder) throws {
-                ratePct = try decoder.container(keyedBy: CodingKeys.self).optional(.ratePct)
-            }
         }
 
         let fees: [Fee]
-
-        private enum CodingKeys: CodingKey { case fees }
-
-        init(from decoder: Decoder) throws {
-            fees = try decoder.container(keyedBy: CodingKeys.self).list(.fees) ?? []
-        }
     }
 
     let fund: Fund?
@@ -298,7 +289,9 @@ struct KlinePayload: Decodable {
 extension Kline {
     init(cells: [KlinePayload.Cell]) {
         func number(_ index: Int) -> Double {
-            cells.indices.contains(index) ? QuoteParser.leadingNumber(cells[index].text) ?? 0 : 0
+            guard cells.indices.contains(index) else { return 0 }
+            let raw = cells[index].text
+            return (index == 5 ? QuoteParser.leadingNumber(raw) : QuoteParser.positivePrice(raw)) ?? 0
         }
         self.init(
             date: cells.first?.text ?? "",

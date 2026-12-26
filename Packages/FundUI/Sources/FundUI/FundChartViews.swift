@@ -80,14 +80,17 @@ struct ChartCard: View {
     @ViewBuilder
     private var price: some View {
         if let chart = store.priceChart {
+            Text((store.priceChartRefreshFailed ? "日 K 刷新失败 · " : "") + "截至 " + chart.asOfDate)
+                .font(FundFont.small)
+                .foregroundStyle(store.priceChartRefreshFailed ? Theme.mild : Theme.textSecondary)
             AdaptiveRow {
-                MetricView(label: "最新", value: chart.latestText, color: chart.latestTone.priceColor)
+                MetricView(label: "收盘价", value: chart.latestText, color: chart.latestTone.priceColor)
                 MetricView(label: "区间", value: chart.rangeText, color: Theme.neutral)
             }
             AxisFrame(axis: chart.axis, height: plotHeight) { CandlePlot(chart: chart) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("价格走势图")
-                .accessibilityValue("最新 \(chart.latestText)，区间 \(chart.rangeText)")
+                .accessibilityValue("截至 \(chart.asOfDate)，收盘价 \(chart.latestText)，区间 \(chart.rangeText)")
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) { movingAverages(chart) }
                 VStack(alignment: .leading, spacing: 4) { movingAverages(chart) }
@@ -95,7 +98,7 @@ struct ChartCard: View {
             .font(FundFont.small)
             .foregroundStyle(Theme.textSecondary)
         } else {
-            placeholder("暂无价格数据")
+            placeholder(store.priceChartRefreshFailed ? "日 K 暂不可用，请稍后刷新" : "暂无价格数据")
         }
     }
 
@@ -199,7 +202,7 @@ private struct CandlePlot: View {
     var body: some View {
         Chart {
             ForEach(1..<4, id: \.self) { step in
-                RuleMark(y: .value("网格", chart.axis.min + (chart.axis.max - chart.axis.min) * Double(step) / 4))
+                RuleMark(y: .value("网格", chart.axis.min + (chart.axis.max - chart.axis.min) * (Double(step) / 4)))
                     .foregroundStyle(Theme.grid)
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }

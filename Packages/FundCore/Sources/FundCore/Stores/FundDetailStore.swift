@@ -19,6 +19,7 @@ public final class FundDetailStore: Identifiable {
     public private(set) var quote: DetailQuote?
     public private(set) var premiumChart: PremiumChart?
     public private(set) var priceChart: PriceChart?
+    public private(set) var priceChartRefreshFailed = false
     public private(set) var feeText: String
     public private(set) var trackingErrorText: String
     public private(set) var isRefreshing = false
@@ -194,7 +195,13 @@ public final class FundDetailStore: Identifiable {
     private func loadPriceChart() async {
         let klines = try? await api.klines(for: meta)
         guard !Task.isCancelled else { return }
-        if let klines { priceChart = PriceChart(klines: klines) }
+        if let klines, let chart = PriceChart(klines: klines),
+           chart.asOfDate >= (priceChart?.asOfDate ?? "") {
+            priceChart = chart
+            priceChartRefreshFailed = false
+        } else {
+            priceChartRefreshFailed = true
+        }
         loadedCharts.insert(.price)
     }
 
@@ -208,7 +215,7 @@ public final class FundDetailStore: Identifiable {
     private func loadFee() async {
         let fee = try? await api.totalFee(code: meta.code)
         guard !Task.isCancelled else { return }
-        if let fee { feeText = FundFormat.plainPercent(fee) }
+        feeText = FundFormat.fee(fee)
     }
 
     private func loadTrackingError() async {

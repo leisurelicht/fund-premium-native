@@ -27,12 +27,7 @@ public enum QuoteParser {
     private static func quote(from fields: [String]) -> Quote {
         func number(_ index: Int) -> Double? { leadingNumber(fields[index]) }
 
-        func positive(_ index: Int) -> Double? {
-            let raw = fields[index].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard raw.wholeMatch(of: #/[+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/#) != nil,
-                  let value = Double(raw), value.isFinite, value > 0 else { return nil }
-            return value
-        }
+        func positive(_ index: Int) -> Double? { positivePrice(fields[index]) }
 
         // IOPV 在最后一个 CNY 前第 4 位（盘中估值），NAV 在其前第 1 位（最新披露净值）。
         var iopv: Double?
@@ -58,6 +53,13 @@ public enum QuoteParser {
             nav: nav,
             time: fields[30]
         )
+    }
+
+    static func positivePrice(_ text: String) -> Double? {
+        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard raw.wholeMatch(of: #/[+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/#) != nil,
+              let value = Double(raw), value.isFinite, value > 0 else { return nil }
+        return value
     }
 
     /// 与 JavaScript `parseFloat` 一致：读取开头的数字部分，没有则返回 nil。

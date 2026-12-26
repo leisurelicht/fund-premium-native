@@ -78,15 +78,29 @@ final class ChartsTests: XCTestCase {
         XCTAssertEqual(chart.axis.max, 1.71 + 0.63 * 0.06, accuracy: 1e-9)
     }
 
+    func testPriceChartRejectsInvalidOHLCAndUnsafeAxes() throws {
+        func row(_ open: Double, _ close: Double, _ high: Double, _ low: Double) -> Kline {
+            Kline(date: "2026-01-05", open: open, close: close, high: high, low: low, volume: 1)
+        }
+        let invalid = [row(2, 2, 1, 3), row(4, 2, 3, 1), row(2, 0.5, 3, 1),
+                       row(.nan, 2, 3, 1), row(2, 2, .infinity, 1), row(2, 2, 3, 0)]
+        for item in invalid { XCTAssertNil(PriceChart(klines: [item])) }
+        XCTAssertNil(PriceChart(klines: [row(2, 2, .greatestFiniteMagnitude, 1)]))
+        let chart = try XCTUnwrap(PriceChart(klines: invalid + [row(2, 2, 2, 2)]))
+        XCTAssertEqual(chart.candles.count, 1)
+        XCTAssertTrue(chart.axis.min.isFinite && chart.axis.max.isFinite)
+        XCTAssertLessThan(chart.axis.min, chart.axis.max)
+        XCTAssertLessThan(chart.candles[0].bodyLow, chart.candles[0].bodyHigh, "十字星保留最小实体")
+    }
+
     func testPriceChartShortAndDamagedData() throws {
         let chart = try XCTUnwrap(PriceChart(klines: [
             Kline(date: "2026-01-05", open: 2, close: 1.9, high: 2.1, low: 1.8, volume: 1),
             Kline(date: "2026-01-06", open: 0, close: 1.9, high: 0, low: 0, volume: 1),
         ]))
         XCTAssertFalse(chart.candles[0].isUp)
-        XCTAssertEqual(chart.candles[1].low, 1.9)
-        XCTAssertEqual(chart.candles[1].high, 1.9)
-        XCTAssertLessThan(chart.candles[1].bodyLow, chart.candles[1].bodyHigh, "十字星保留最小实体")
+        XCTAssertEqual(chart.candles.count, 1)
+        XCTAssertEqual(chart.asOfDate, "2026-01-05")
         XCTAssertEqual(chart.latestTone, .flat)
         XCTAssertEqual(chart.ma5Text, "--")
         XCTAssertNil(PriceChart(klines: []))

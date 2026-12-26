@@ -139,6 +139,7 @@ public struct PriceChart: Equatable, Sendable {
     }
 
     public let candles: [Candle]
+    public let asOfDate: String
     public let axis: ChartAxis
     public let latestText: String
     public let latestTone: ChangeTone
@@ -148,27 +149,34 @@ public struct PriceChart: Equatable, Sendable {
     public let ma20Text: String
 
     public init?(klines: [Kline]) {
-        let valid = klines.filter { $0.close > 0 }.sorted { $0.date < $1.date }
+        let valid = klines.filter { row in
+            [row.open, row.close, row.high, row.low].allSatisfy { $0.isFinite && $0 > 0 }
+                && row.low <= Swift.min(row.open, row.close)
+                && row.high >= Swift.max(row.open, row.close)
+                && ShanghaiTime.snapshotDay(row.date) != nil
+        }.sorted { $0.date < $1.date }
         let recent = valid.suffix(60)
-        // 个别字段缺失（解析为 0）时用收盘价代替，避免蜡烛画出图外。
-        let lows = recent.map { $0.low > 0 ? $0.low : $0.close }
-        let highs = recent.map { $0.high > 0 ? $0.high : $0.close }
-        guard let latest = valid.last?.close, let low = lows.min(), let high = highs.max() else { return nil }
+        guard let last = recent.last, let low = recent.map(\.low).min(),
+              let high = recent.map(\.high).max() else { return nil }
+        asOfDate = last.date
+        let latest = last.close
 
         let span = high - low
         let padding = span > 0 ? span * 0.06 : high * 0.01
         let axisMin = Swift.max(0, low - padding)
         let axisMax = high + padding
+        guard axisMin.isFinite, axisMax.isFinite, axisMin < axisMax,
+              (axisMin + axisMax).isFinite else { return nil }
         let minimumBody = (axisMax - axisMin) * 0.005
 
         candles = recent.enumerated().map { index, item in
-            let open = item.open > 0 ? item.open : item.close
+            let open = item.open
             let bodyHigh = Swift.max(open, item.close)
             return Candle(
                 id: index,
                 date: item.date,
-                low: lows[index],
-                high: highs[index],
+                low: item.low,
+                high: item.high,
                 bodyLow: Swift.min(Swift.min(open, item.close), bodyHigh - minimumBody),
                 bodyHigh: bodyHigh,
                 isUp: item.close >= open

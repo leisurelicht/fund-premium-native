@@ -321,10 +321,11 @@ public final class FundListStore {
             guard !Task.isCancelled else { return }
             guard let total else {
                 feeLedger.fail(code)
+                if fees.removeValue(forKey: code) != nil { rebuildCards() }
                 continue
             }
             feeLedger.succeed(code)
-            fees[code] = FundFormat.plainPercent(total)
+            fees[code] = FundFormat.fee(total)
             rebuildCards()
         }
     }

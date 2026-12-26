@@ -144,9 +144,26 @@ final class FundAPITests: XCTestCase {
         await assertThrows(.noData("QDII Lens 基准数据为空")) { try await api.benchmark(index: .dowJones) }
     }
 
+    func testFeeRequiresCompleteNumericBreakdown() async throws {
+        for fund in [
+            #"{}"#, #"{"fees":[]}"#, #"{"fees":"bad"}"#,
+            #"{"fees":[null,{}]}"#, #"{"fees":[{"rate_pct":null}]}"#,
+            #"{"fees":[{"rate_pct":"0"}]}"#, #"{"fees":[{"rate_pct":-1}]}"#,
+            #"{"fees":[{"rate_pct":0.6},{"rate_pct":null}]}"#,
+            #"{"fees":[{"rate_pct":0},false]}"#
+        ] {
+            stub.on("/funds/513100", json: #"{"data":{"fund":\#(fund)}}"#)
+            await assertThrows(.noData("QDII Lens 基金详情数据为空")) { try await api.totalFee(code: "513100") }
+        }
+        stub.on("/funds/513100", json: #"{"data":{"fund":{"fees":[{"rate_pct":0}]}}}"#)
+        let zero = try await api.totalFee(code: "513100")
+        XCTAssertEqual(FundFormat.fee(zero), "0.00%")
+        XCTAssertEqual(FundFormat.fee(0.001), "<0.01%")
+    }
+
     func testFeeSumsAllRates() async throws {
         stub.on("/funds/513100", json: """
-        {"data":{"fund":{"fees":[{"rate_pct":0.6},{"rate_pct":0.2},{"rate_pct":null},{"name":"x"}]}}}
+        {"data":{"fund":{"fees":[{"rate_pct":0.6},{"rate_pct":0.2}]}}}
         """)
         let fee = try await api.totalFee(code: "513100")
         XCTAssertEqual(FundFormat.plainPercent(fee), "0.80%")

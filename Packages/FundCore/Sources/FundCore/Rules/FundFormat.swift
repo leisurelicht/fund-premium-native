@@ -16,6 +16,12 @@ public enum FundFormat {
         return fixed(value, digits) + "%"
     }
 
+    static func fee(_ value: Double?) -> String {
+        guard let value, value.isFinite, value >= 0 else { return placeholder }
+        if value > 0 && value < 0.01 { return "<0.01%" }
+        return plainPercent(value)
+    }
+
     public static func price(_ value: Double?) -> String {
         guard let value, value.isFinite else { return placeholder }
         return fixed(value, 3)
