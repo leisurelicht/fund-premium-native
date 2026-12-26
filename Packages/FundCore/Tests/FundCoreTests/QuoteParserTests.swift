@@ -64,6 +64,17 @@ final class QuoteParserTests: XCTestCase {
         XCTAssertTrue(QuoteParser.parse(String(line.dropLast(3))).isEmpty)
     }
 
+    func testPricesRequireWholePositiveNumbersButAmountsAllowSuffixes() throws {
+        for raw in ["2.05bad", "0", "-1", "1e999", "2.0.1", "2e"] {
+            let row = Fixture.quoteLine(price: raw, iopv: raw, nav: raw, amountWan: "123万")
+            let quote = try XCTUnwrap(QuoteParser.parse(row).first)
+            XCTAssertNil(quote.price)
+            XCTAssertNil(quote.iopv)
+            XCTAssertNil(quote.nav)
+            XCTAssertEqual(quote.amountWan, 123)
+        }
+    }
+
     func testLeadingNumberMatchesParseFloat() {
         XCTAssertEqual(QuoteParser.leadingNumber(" 12.5abc"), 12.5)
         XCTAssertEqual(QuoteParser.leadingNumber("-.5"), -0.5)

@@ -51,7 +51,7 @@ public struct FundAPI: Sendable {
 
     public func fundQuote(code: String) async throws -> FundQuote {
         let payload: ObjectPayload<FundQuoteRow> = try await qdii("报价", "/funds/\(code)/quote")
-        guard let row = payload.data, let price = row.quote.marketPrice, price > 0 else {
+        guard let row = payload.data, row.code == nil || row.code == code, row.quote.marketPrice != nil else {
             throw FundAPIError.noData("QDII Lens 报价数据为空")
         }
         return row.quote

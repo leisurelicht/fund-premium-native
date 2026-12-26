@@ -85,9 +85,11 @@ struct RankingRow: Decodable {
 }
 
 struct FundQuoteRow: Decodable {
+    let code: String?
     let quote: FundQuote
 
     private enum CodingKeys: String, CodingKey {
+        case code
         case marketPrice = "market_price"
         case nav, iopv
         case priceChangePct = "price_change_pct"
@@ -100,14 +102,20 @@ struct FundQuoteRow: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // 兼容不回传代码的旧响应。提供了代码时，类型异常或空值不能视为缺省。
+        code = container.contains(.code) ? try container.decode(String.self, forKey: .code) : nil
+        func positive(_ key: CodingKeys) -> Double? {
+            guard let value = container.optional(key, as: Double.self), value.isFinite, value > 0 else { return nil }
+            return value
+        }
         quote = FundQuote(
-            marketPrice: container.optional(.marketPrice),
-            nav: container.optional(.nav),
-            iopv: container.optional(.iopv),
+            marketPrice: positive(.marketPrice),
+            nav: positive(.nav),
+            iopv: positive(.iopv),
             priceChangePct: container.optional(.priceChangePct),
             indicativePremiumPct: container.optional(.indicativePremiumPct),
             officialNavPremiumPct: container.optional(.officialNavPremiumPct),
-            prevClose: container.optional(.prevClose),
+            prevClose: positive(.prevClose),
             turnoverCny: container.optional(.turnoverCny),
             tradingDate: container.optional(.tradingDate)
         )

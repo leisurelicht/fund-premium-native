@@ -342,6 +342,84 @@ final class StoresTests: XCTestCase {
         stub.on("513100/quote", json: #"{"data":{"market_price":2.2}}"#)
     }
 
+    func testQuoteClockSurvivesMissingAndUndatedRows() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        await h.list.refresh()
+        await detail.refresh()
+        for (price, time) in [("1.700", ""), ("1.900", "20260104150003")] {
+            let row = Fixture.quoteLine(price: price).replacingOccurrences(of: "20260105150003", with: time)
+            h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(row))
+            await h.list.refresh()
+            await detail.refresh()
+            XCTAssertEqual(h.list.seed(for: "513100").quote?.price, 2.142)
+            XCTAssertEqual(detail.quote?.priceText, "2.142")
+            XCTAssertTrue(detail.isStale)
+        }
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes(excluding: ["513100"]))
+        await h.list.refresh()
+        XCTAssertNil(h.list.seed(for: "513100").quote)
+        for time in ["bad", "20260104150003", "20260106150003"] {
+            let row = Fixture.quoteLine(price: "2.300").replacingOccurrences(of: "20260105150003", with: time)
+            h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(row))
+            await h.list.refresh()
+            XCTAssertEqual(h.list.freshQuote(for: "513100")?.price, time == "20260106150003" ? 2.3 : nil)
+        }
+    }
+
+    func testAdoptionSupersedesInFlightDetailResponse() async {
+        for status in [503, 200] {
+            let h = makeHarness()
+            let detail = makeDetail(h)
+            let (gate, release) = AsyncStream<Void>.makeStream()
+            h.stub.on("qt.gtimg.cn") { _ in
+                for await _ in gate { break }
+                return HTTPResponse(status: status, body: Fixture.gb18030(Fixture.quoteLine()))
+            }
+            let pending = Task { await detail.refresh() }
+            await waitUntil("详情行情已发出") { h.stub.count("qt.gtimg.cn") == 1 }
+            let row = Fixture.quoteLine(price: "2.300").replacingOccurrences(of: "20260105", with: "20260106")
+            detail.adopt(seedQuote: QuoteParser.parse(row).first, updatedAt: h.clock.date)
+            release.finish()
+            await pending.value
+            XCTAssertEqual(detail.quote?.priceText, "2.300")
+            XCTAssertFalse(detail.isStale)
+            XCTAssertNil(detail.notice)
+            XCTAssertFalse(detail.isRefreshing)
+        }
+    }
+
+    func testSnapshotRejectsWrongCodeAndRegressingDay() async {
+        let h = makeHarness()
+        let detail = makeDetail(h)
+        func stub(_ code: String, _ day: String, _ price: Double) {
+            h.stub.on("513100/quote", json: """
+            {"data":{"code":"\(code)","trading_date":"\(day)","market_price":\(price),"prev_close":-1,"nav":0,"iopv":-2}}
+            """)
+        }
+        stub("513500", "2026-01-05", 1.7)
+        await detail.refresh()
+        XCTAssertNil(detail.quote)
+        stub("513100", "2026-01-05", 2.1)
+        await detail.refresh()
+        let updated = detail.lastUpdate
+        XCTAssertEqual(detail.quote?.prevCloseText, "--")
+        XCTAssertEqual(detail.quote?.referenceText, "--")
+        for day in ["", "2026-01-04"] {
+            h.clock.date += 60
+            stub("513100", day, 1.9)
+            await detail.refresh()
+            XCTAssertEqual(detail.quote?.priceText, "2.100")
+            XCTAssertEqual(detail.lastUpdate, updated)
+            XCTAssertTrue(detail.isStale)
+        }
+        stub("513100", "2026-01-06", 2.3)
+        await detail.refresh()
+        XCTAssertEqual(detail.quote?.priceText, "2.300")
+        XCTAssertFalse(detail.isStale)
+    }
+
     func testDelayedQuotesCannotRollBackListOrDetail() async {
         let h = makeHarness()
         stubDetail(h.stub)

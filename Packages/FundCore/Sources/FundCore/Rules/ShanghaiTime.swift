@@ -55,3 +55,17 @@ public enum ShanghaiTime {
         day(calendar.date(byAdding: .year, value: -1, to: date) ?? date)
     }
 }
+
+/// 只比较同源、同精度、已规范化的北京时间。已有有效时间后，未知时间不能替换它。
+struct QuoteClock {
+    private var latest: String?
+
+    init(_ initial: String? = nil) { latest = initial }
+
+    mutating func accept(_ candidate: String?) -> Bool {
+        guard let candidate else { return latest == nil }
+        if let latest, candidate < latest { return false }
+        latest = candidate
+        return true
+    }
+}

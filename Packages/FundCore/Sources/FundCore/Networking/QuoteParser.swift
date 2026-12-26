@@ -28,14 +28,17 @@ public enum QuoteParser {
         func number(_ index: Int) -> Double? { leadingNumber(fields[index]) }
 
         func positive(_ index: Int) -> Double? {
-            number(index).flatMap { $0 > 0 ? $0 : nil }
+            let raw = fields[index].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard raw.wholeMatch(of: #/[+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/#) != nil,
+                  let value = Double(raw), value.isFinite, value > 0 else { return nil }
+            return value
         }
 
         // IOPV 在最后一个 CNY 前第 4 位（盘中估值），NAV 在其前第 1 位（最新披露净值）。
         var iopv: Double?
         var nav: Double?
         if let currency = fields.lastIndex(of: "CNY") {
-            if currency >= 4, let value = number(currency - 4), value > 0.5 { iopv = value }
+            if currency >= 4, let value = positive(currency - 4), value > 0.5 { iopv = value }
             if currency > 0 { nav = positive(currency - 1) }
         }
 
@@ -59,7 +62,7 @@ public enum QuoteParser {
 
     /// 与 JavaScript `parseFloat` 一致：读取开头的数字部分，没有则返回 nil。
     static func leadingNumber(_ text: String) -> Double? {
-        let pattern = #/\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/#
+        let pattern = #/\s*([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)/#
         guard let match = text.prefixMatch(of: pattern) else { return nil }
         return Double(match.1).flatMap { $0.isFinite ? $0 : nil }
     }

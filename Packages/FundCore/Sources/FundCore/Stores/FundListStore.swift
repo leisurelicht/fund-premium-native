@@ -35,6 +35,7 @@ public final class FundListStore {
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let pollInterval: Duration
 
+    @ObservationIgnored private var quoteClocks: [String: QuoteClock] = [:]
     @ObservationIgnored private var retainedCodes: Set<String> = []
     @ObservationIgnored private var quotes: [String: Quote] = [:]
     @ObservationIgnored private var orders: [IndexSlug: PremiumOrder] = [:]
@@ -173,13 +174,15 @@ public final class FundListStore {
 
         switch result {
         case .success(let items):
-            var incoming = Dictionary(items.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
+            var incoming: [String: Quote] = [:]
             retainedCodes.removeAll()
             for item in items {
-                guard let previous = quotes[item.code], let old = previous.timestamp,
-                      let next = item.timestamp, next < old else { continue }
-                incoming[item.code] = previous
-                retainedCodes.insert(item.code)
+                if quoteClocks[item.code, default: QuoteClock()].accept(item.timestamp) {
+                    incoming[item.code] = item
+                } else {
+                    incoming[item.code] = incoming[item.code] ?? quotes[item.code]
+                    retainedCodes.insert(item.code)
+                }
             }
             quotes = incoming
             lastUpdate = now()

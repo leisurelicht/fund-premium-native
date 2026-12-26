@@ -80,7 +80,7 @@ URLSession → FundAPI（解析）→ Rules（计算）→ FundListStore / FundD
 | 实时行情（一次请求全部基金） | `qt.gtimg.cn/q=sh513100,…` | GB18030 文本，`~` 分隔；1 名称、2 代码、3 最新价、4 昨收、5 开盘、30 时间、31 涨跌额、32 涨跌幅、33 最高、34 最低、37 成交额（万）、38 换手率；最后一个 `CNY` 前第 4 位为 IOPV、前第 1 位为 NAV |
 | 日 K | `web.ifzq.gtimg.cn/appstock/app/fqkline/get` | `data[symbol].qfqday`，没有则 `day`；`[日期, 开, 收, 高, 低, 量]` |
 | 申购状态 | `qdiilens.com/v1/rankings/premiums?index=` | `fund.code` / `quote.code`、`rules[].action/status` |
-| 报价快照 | `/funds/{code}/quote` | `trading_date`、`market_price`、`nav`、`iopv`、`price_change_pct`、`indicative_premium_pct`、`prev_close`、`turnover_cny` |
+| 报价快照 | `/funds/{code}/quote` | `code`（返回时核对）、`trading_date`、`market_price`、`nav`、`iopv`、`price_change_pct`、`indicative_premium_pct`、`prev_close`、`turnover_cny` |
 | 净值历史 | `/funds/{code}/nav-history` | `valuation_date`、`nav` |
 | 溢价历史 | `/funds/{code}/premium-history?range=1y` | `indicative_premium_pct`，缺失时 `official_nav_premium_pct` |
 | 溢价中位数趋势 | `/indices/{slug}/premium-trend?days=90` | `median_indicative_premium_pct`，缺失时 `median_official_nav_premium_pct` |
@@ -120,7 +120,8 @@ URLSession → FundAPI（解析）→ Rules（计算）→ FundListStore / FundD
 - 这些都是第三方或非官方接口，随时可能限流、改字段或停用。
 - 没有交易所节假日日历，工作日节假日仍可能轮询。状态行只说明自动刷新安排和获取时间，不判断是否开市。
 - 腾讯行情时间取字段 30，按北京时间显示。报价时间不代表 IOPV 估值时间或 NAV 归属日。无法解析时标明未知，时间未变化也不保证行情实时。
-- 时间可比较时，列表和详情拒绝用更早的腾讯报价覆盖已有价格并提示刷新失败。批量缺失的基金仍显示占位，非正开高低显示 `--`。
+- 列表按基金、详情按来源分别记录已接受的腾讯行情时间或快照交易日。首次没有时间时标明未知，已有有效时间后拒绝时间未知或更早的同源报价。批量缺报时显示占位并保留时间记录。
+- 快照返回代码时必须与请求一致。未返回代码时沿用单基金请求路径，无法独立核对身份。价格和净值要求完整、有限且为正，非正昨收和开高低显示 `--`。
 - 源仓库没有附带开源许可证（`package.json` 的 license 为空）。自用以外的公开发布前，请先征得原作者许可。
 
 ## 验收结果（以下为首次提交的历史记录，截图早于本轮调整）

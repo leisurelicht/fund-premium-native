@@ -40,6 +40,9 @@ public final class FundDetailStore: Identifiable {
     /// 上次完整加载的时间。列表同步来的行情只更新 `lastUpdate`，不影响图表等数据的过期判断。
     @ObservationIgnored private var loadedAt: Date?
     @ObservationIgnored private var realtime: Quote?
+    @ObservationIgnored private var realtimeClock: QuoteClock
+    @ObservationIgnored private var snapshotClock = QuoteClock()
+    @ObservationIgnored private var adoptionVersion = 0
 
     public init(
         meta: EtfMeta,
@@ -54,6 +57,7 @@ public final class FundDetailStore: Identifiable {
         self.trackingErrors = trackingErrors
         self.now = now
         realtime = seedQuote
+        realtimeClock = QuoteClock(seedQuote?.timestamp)
         quote = seedQuote.map { DetailQuote(realtime: $0, snapshot: nil) }
         feeText = seedFee ?? FundFormat.placeholder
         trackingErrorText = meta.index.hasBenchmark
@@ -76,7 +80,8 @@ public final class FundDetailStore: Identifiable {
     /// 用列表中更新的行情替换较旧的行情。
     func adopt(seedQuote: Quote?, updatedAt: Date?) {
         guard let seedQuote, let updatedAt, updatedAt > lastUpdate ?? .distantPast else { return }
-        guard accepts(seedQuote) else { return }
+        guard seedQuote.code == meta.code, realtimeClock.accept(seedQuote.timestamp) else { return }
+        adoptionVersion += 1
         realtime = seedQuote
         isStale = false
         notice = nil
@@ -92,7 +97,8 @@ public final class FundDetailStore: Identifiable {
 
     /// 已有请求在途时等待它完成，不会并发重复请求。
     public func refresh() async {
-        let task = loadTask ?? Task { await load() }
+        let version = adoptionVersion
+        let task = loadTask ?? Task { await load(version: version) }
         loadTask = task
         await task.value
     }
@@ -109,14 +115,14 @@ public final class FundDetailStore: Identifiable {
     }
 
     /// 各接口并发请求、先到先显示；任一失败只影响对应区域，刷新失败时保留已展示的内容。
-    private func load() async {
+    private func load(version: Int) async {
         // 任务可能在开始执行之前就被取消，此时不能再改动状态。
         guard !Task.isCancelled else { return }
         isRefreshing = true
         needsReload = false
         errorMessage = nil
 
-        async let quote: Void = loadQuote()
+        async let quote: Void = loadQuote(version: version)
         async let price: Void = loadPriceChart()
         async let premium: Void = loadPremiumChart()
         async let fee: Void = loadFee()
@@ -128,15 +134,11 @@ public final class FundDetailStore: Identifiable {
         loadTask = nil
     }
 
-    private func accepts(_ incoming: Quote) -> Bool {
-        guard let previous = realtime?.timestamp, let next = incoming.timestamp else { return true }
-        return next >= previous
-    }
-
-    private func loadQuote() async {
+    private func loadQuote(version: Int) async {
+        guard version == adoptionVersion else { return }
         let latest = try? await api.quotes(for: [meta]).first
-        guard !Task.isCancelled else { return }
-        if let latest, accepts(latest) {
+        guard !Task.isCancelled, version == adoptionVersion else { return }
+        if let latest, realtimeClock.accept(latest.timestamp) {
             realtime = latest
             showQuote(DetailQuote(realtime: latest, snapshot: nil))
             return
@@ -145,8 +147,8 @@ public final class FundDetailStore: Identifiable {
         // 仅在没有腾讯行情时请求快照。等待期间双栏列表可能已经送来新报价。
         if realtime == nil {
             let snapshot = try? await api.fundQuote(code: meta.code)
-            guard !Task.isCancelled, realtime == nil else { return }
-            if let snapshot {
+            guard !Task.isCancelled, version == adoptionVersion else { return }
+            if let snapshot, snapshotClock.accept(ShanghaiTime.snapshotDay(snapshot.tradingDate)) {
                 showQuote(DetailQuote(realtime: nil, snapshot: snapshot))
                 return
             }
