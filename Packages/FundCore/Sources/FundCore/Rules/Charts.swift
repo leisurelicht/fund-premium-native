@@ -80,20 +80,25 @@ public struct PremiumChart: Equatable, Sendable {
     }
 
     public let bars: [Bar]
+    public let asOfDate: String
     public let axis: ChartAxis
     public let latestText: String
     public let latestTone: ChangeTone
     public let averageText: String
     public let rangeText: String
 
-    public init?(points: [PremiumPoint]) {
+    public init?(points: [PremiumPoint], now: Date = Date()) {
+        let today = ShanghaiTime.day(now)
         let recent = points
             .compactMap { point -> (date: String, value: Double)? in
-                guard let value = point.premium, value.isFinite else { return nil }
+                guard let value = point.premium, value.isFinite,
+                      point.date <= today, ShanghaiTime.snapshotDay(point.date) != nil else { return nil }
                 return (point.date, value)
             }
             .sorted { $0.date < $1.date }
             .suffix(90)
+        guard let end = recent.last else { return nil }
+        asOfDate = end.date
         let values = recent.map(\.value)
         guard let last = values.last, let low = values.min(), let high = values.max() else { return nil }
 

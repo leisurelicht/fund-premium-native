@@ -63,24 +63,29 @@ struct ChartCard: View {
     @ViewBuilder
     private var premium: some View {
         if let chart = store.premiumChart {
+            let status = (store.premiumChartRefreshFailed ? "溢折率走势刷新失败 · " : "") + "截至 " + chart.asOfDate
+            Text(status)
+                .font(FundFont.small)
+                .foregroundStyle(store.premiumChartRefreshFailed ? Theme.mild : Theme.textSecondary)
             AdaptiveRow {
-                MetricView(label: "最新", value: chart.latestText, color: chart.latestTone.color)
+                MetricView(label: "溢折率", value: chart.latestText, color: chart.latestTone.color)
                 MetricView(label: "均值", value: chart.averageText)
                 MetricView(label: "区间", value: chart.rangeText, color: Theme.neutral)
             }
             AxisFrame(axis: chart.axis, height: plotHeight) { PremiumPlot(chart: chart) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("溢折率走势图")
-                .accessibilityValue("最新 \(chart.latestText)，均值 \(chart.averageText)，区间 \(chart.rangeText)")
+                .accessibilityValue("\(status)，溢折率 \(chart.latestText)，均值 \(chart.averageText)，区间 \(chart.rangeText)")
         } else {
-            placeholder("暂无溢价历史数据")
+            placeholder(store.premiumChartRefreshFailed ? "溢折率走势暂不可用，请稍后刷新" : "暂无溢价历史数据")
         }
     }
 
     @ViewBuilder
     private var price: some View {
         if let chart = store.priceChart {
-            Text((store.priceChartRefreshFailed ? "日 K 刷新失败 · " : "") + "截至 " + chart.asOfDate)
+            let status = (store.priceChartRefreshFailed ? "日 K 刷新失败 · " : "") + "截至 " + chart.asOfDate
+            Text(status)
                 .font(FundFont.small)
                 .foregroundStyle(store.priceChartRefreshFailed ? Theme.mild : Theme.textSecondary)
             AdaptiveRow {
@@ -90,7 +95,7 @@ struct ChartCard: View {
             AxisFrame(axis: chart.axis, height: plotHeight) { CandlePlot(chart: chart) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("价格走势图")
-                .accessibilityValue("截至 \(chart.asOfDate)，收盘价 \(chart.latestText)，区间 \(chart.rangeText)")
+                .accessibilityValue("\(status)，收盘价 \(chart.latestText)，区间 \(chart.rangeText)")
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) { movingAverages(chart) }
                 VStack(alignment: .leading, spacing: 4) { movingAverages(chart) }

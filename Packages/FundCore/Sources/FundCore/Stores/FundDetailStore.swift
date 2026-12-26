@@ -18,6 +18,7 @@ public final class FundDetailStore: Identifiable {
 
     public private(set) var quote: DetailQuote?
     public private(set) var premiumChart: PremiumChart?
+    public private(set) var premiumChartRefreshFailed = false
     public private(set) var priceChart: PriceChart?
     public private(set) var priceChartRefreshFailed = false
     public private(set) var feeText: String
@@ -211,7 +212,15 @@ public final class FundDetailStore: Identifiable {
     private func loadPremiumChart() async {
         let points = try? await api.premiumHistory(code: meta.code)
         guard !Task.isCancelled else { return }
-        if let points { premiumChart = PremiumChart(points: points) }
+        let current = now()
+        if let cached = premiumChart, cached.asOfDate > ShanghaiTime.day(current) { premiumChart = nil }
+        if let points, let chart = PremiumChart(points: points, now: current),
+           chart.asOfDate >= (premiumChart?.asOfDate ?? "") {
+            premiumChart = chart
+            premiumChartRefreshFailed = false
+        } else {
+            premiumChartRefreshFailed = true
+        }
         loadedCharts.insert(.premium)
     }
 

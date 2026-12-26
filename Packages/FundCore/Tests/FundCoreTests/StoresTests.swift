@@ -830,6 +830,45 @@ final class StoresTests: XCTestCase {
         XCTAssertEqual(detail.feeText, "--")
     }
 
+    func testPremiumChartFailureIsLocalAndRecoveryClearsWarning() async {
+        let h = makeHarness(at: "2026-01-10 12:00:00")
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        let overflow = #"{"data":[{"trading_date":"2026-01-04","indicative_premium_pct":-1e308},{"trading_date":"2026-01-05","indicative_premium_pct":1e308}]}"#
+        h.stub.on("premium-history", json: overflow)
+        await detail.refresh()
+        XCTAssertNil(detail.premiumChart)
+        XCTAssertTrue(detail.premiumChartRefreshFailed)
+        XCTAssertNotNil(detail.priceChart)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        XCTAssertFalse(detail.isStale)
+
+        stubDetail(h.stub)
+        await detail.refresh()
+        let original = detail.premiumChart
+        XCTAssertEqual(original?.asOfDate, "2026-01-05")
+        XCTAssertFalse(detail.premiumChartRefreshFailed)
+        h.stub.on("premium-history", error: .timedOut)
+        await detail.refresh()
+        XCTAssertTrue(detail.premiumChartRefreshFailed)
+        XCTAssertEqual(detail.premiumChart, original)
+        for response in [overflow, #"{"data":[]}"#,
+                         #"{"data":[{"trading_date":"2026-01-04","indicative_premium_pct":1}]}"#,
+                         #"{"data":[{"trading_date":"2026-01-11","indicative_premium_pct":1}]}"#] {
+            h.stub.on("premium-history", json: response)
+            await detail.refresh()
+            XCTAssertTrue(detail.premiumChartRefreshFailed)
+            XCTAssertEqual(detail.premiumChart, original)
+            XCTAssertFalse(detail.isStale)
+            XCTAssertFalse(detail.priceChartRefreshFailed)
+        }
+        h.stub.on("premium-history", json: #"{"data":[{"trading_date":"2026-01-10","indicative_premium_pct":2},{"trading_date":"2099-01-01","indicative_premium_pct":99}]}"#)
+        await detail.refresh()
+        XCTAssertEqual(detail.premiumChart?.asOfDate, "2026-01-10")
+        XCTAssertEqual(detail.premiumChart?.latestText, "+2.00%")
+        XCTAssertFalse(detail.premiumChartRefreshFailed)
+    }
+
     func testFutureKlineCannotBlockRecoveryAcrossShanghaiMidnight() async {
         let h = makeHarness(at: "2026-01-10 23:59:59")
         stubDetail(h.stub)
