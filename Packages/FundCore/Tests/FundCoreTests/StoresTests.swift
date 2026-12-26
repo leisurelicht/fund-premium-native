@@ -204,6 +204,55 @@ final class StoresTests: XCTestCase {
         h.list.stop()
     }
 
+    func testChartCompletionAfterMidnightAndClockRollbackOnReentry() async {
+        let h = makeHarness(at: "2026-01-10 23:59:58")
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        let (priceGate, priceRelease) = AsyncStream<Void>.makeStream()
+        let (premiumGate, premiumRelease) = AsyncStream<Void>.makeStream()
+        h.stub.on("fqkline") { _ in
+            for await _ in priceGate { break }
+            let body = #"{"code":0,"data":{"sh513100":{"day":[["2026-01-10",2,2,3,1,1],["2026-01-11",2,2,3,1,1]]}}}"#
+            return HTTPResponse(status: 200, body: Data(body.utf8))
+        }
+        h.stub.on("premium-history") { _ in
+            for await _ in premiumGate { break }
+            let body = #"{"data":[{"trading_date":"2026-01-10","indicative_premium_pct":1},{"trading_date":"2026-01-11","indicative_premium_pct":2}]}"#
+            return HTTPResponse(status: 200, body: Data(body.utf8))
+        }
+        let quoteTime = h.clock.date
+        let pending = Task { await detail.loadIfNeeded() }
+        await waitUntil("报价先到，两张图仍在途") {
+            detail.lastUpdate == quoteTime && h.stub.count("fqkline") == 1 && h.stub.count("premium-history") == 1
+        }
+        h.clock.date += 3
+        priceRelease.finish()
+        premiumRelease.finish()
+        await pending.value
+        XCTAssertEqual(detail.priceChart?.asOfDate, "2026-01-11")
+        XCTAssertEqual(detail.premiumChart?.asOfDate, "2026-01-11")
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), 1)
+
+        // 回拨至 23:59:59，报价年龄仍为正。图表恢复不能冒充行情刷新成功。
+        h.clock.date -= 2
+        h.stub.on("qt.gtimg.cn", error: .timedOut)
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.count("fqkline"), 2)
+        XCTAssertEqual(h.stub.count("premium-history"), 2)
+        XCTAssertEqual(detail.priceChart?.asOfDate, "2026-01-10")
+        XCTAssertEqual(detail.premiumChart?.asOfDate, "2026-01-10")
+        XCTAssertFalse(detail.priceChartRefreshFailed)
+        XCTAssertFalse(detail.premiumChartRefreshFailed)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        XCTAssertEqual(detail.lastUpdate, quoteTime)
+        XCTAssertTrue(detail.isStale)
+        XCTAssertNotNil(detail.notice)
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.count("fqkline"), 2)
+        XCTAssertTrue(detail.isStale)
+    }
+
     func testClockRollbackOnDetailReentryReloadsBothCharts() async {
         let h = makeHarness(at: "2026-01-11 12:00:00")
         stubDetail(h.stub)

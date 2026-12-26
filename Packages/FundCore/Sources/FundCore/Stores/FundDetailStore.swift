@@ -110,7 +110,12 @@ public final class FundDetailStore: Identifiable {
 
     /// 首次进入、加载中断或缓存失效时加载。
     public func loadIfNeeded() async {
-        if !needsReload, FundListStore.isFresh(loadedAt, at: now()) { return }
+        let current = now()
+        if !needsReload, FundListStore.isFresh(loadedAt, at: current) {
+            // 图表可能在报价之后跨午夜返回，回拨后需分别检查截至日期。
+            let today = ShanghaiTime.day(current)
+            if (priceChart?.asOfDate ?? "") <= today, (premiumChart?.asOfDate ?? "") <= today { return }
+        }
         await refresh()
     }
 
