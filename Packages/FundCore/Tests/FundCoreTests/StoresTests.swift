@@ -342,6 +342,73 @@ final class StoresTests: XCTestCase {
         stub.on("513100/quote", json: #"{"data":{"market_price":2.2}}"#)
     }
 
+    func testCachedDetailClockOnReopen() async {
+        await checkCachedClock(afterFailure: true) { model in
+            model.open("513100")
+        }
+    }
+
+    func testCachedDetailClockOnSplitSync() async {
+        await checkCachedClock(afterFailure: false) { model in
+            model.path = ["513100"]
+            model.syncFeaturedDetail()
+        }
+    }
+
+    func testCachedDetailClockOnNavigationRestore() async {
+        await checkCachedClock(afterFailure: false) { model in
+            _ = model.detail(for: "513100")
+        }
+    }
+
+    private func checkCachedClock(afterFailure: Bool, reenter: (FundAppModel) -> Void) async {
+        let h = makeHarness()
+        let model = FundAppModel(api: h.api, defaults: h.defaults)
+        defer { model.list.stop() }
+        func respond(_ time: String, price: String) {
+            let row = Fixture.quoteLine(price: price).replacingOccurrences(of: "20260105150003", with: time)
+            h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(row))
+        }
+
+        model.open("513100")
+        let detail = model.detail(for: "513100")!
+        respond("20260105150003", price: "2.142")
+        await detail.refresh()
+        if afterFailure {
+            h.stub.on("qt.gtimg.cn", error: .timedOut)
+            await detail.refresh()
+        }
+        let updated = detail.lastUpdate
+        let notice = detail.notice
+        XCTAssertNotNil(updated)
+        XCTAssertEqual(detail.isStale, afterFailure)
+        model.path = []
+        respond("20260106150003", price: "2.300")
+        await model.list.refresh()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes(excluding: ["513100"]))
+        await model.list.refresh()
+        XCTAssertNil(model.list.freshQuote(for: "513100"))
+
+        reenter(model)
+        XCTAssertEqual(detail.lastUpdate, updated)
+        XCTAssertEqual(detail.isStale, afterFailure)
+        XCTAssertEqual(detail.notice, notice)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+
+        respond("20260105153000", price: "1.900")
+        await detail.refresh()
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        XCTAssertEqual(detail.lastUpdate, updated)
+        XCTAssertTrue(detail.isStale)
+        XCTAssertNotNil(detail.notice)
+
+        respond("20260106150003", price: "2.300")
+        await detail.refresh()
+        XCTAssertEqual(detail.quote?.priceText, "2.300")
+        XCTAssertFalse(detail.isStale)
+        XCTAssertNil(detail.notice)
+    }
+
     func testNewDetailInheritsQuoteClockAfterMissingRow() async {
         let h = makeHarness()
         let model = FundAppModel(api: h.api, defaults: h.defaults)

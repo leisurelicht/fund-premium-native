@@ -40,7 +40,13 @@ public final class FundAppModel {
     }
 
     private func syncDetail(_ code: String) {
-        details[code]?.adopt(seedQuote: list.freshQuote(for: code), updatedAt: list.lastUpdate)
+        cachedDetail(for: code)?.adopt(seedQuote: list.freshQuote(for: code), updatedAt: list.lastUpdate)
+    }
+
+    private func cachedDetail(for code: String) -> FundDetailStore? {
+        guard let store = details[code] else { return nil }
+        store.mergeQuoteTime(list.seed(for: code).timestamp)
+        return store
     }
 
     public func selectIndex(_ index: IndexSlug) {
@@ -50,7 +56,7 @@ public final class FundAppModel {
     }
 
     public func detail(for code: String) -> FundDetailStore? {
-        if let store = details[code] { return store }
+        if let store = cachedDetail(for: code) { return store }
         guard let meta = FundPool.find(code) else { return nil }
         let seed = list.seed(for: code)
         let store = FundDetailStore(

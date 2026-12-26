@@ -78,6 +78,11 @@ public final class FundDetailStore: Identifiable {
         if notice?.id == id { notice = nil }
     }
 
+    /// 列表缺报时仍可推进比较时间。没有取得报价，不改变获取时间、刷新状态或提示。
+    func mergeQuoteTime(_ timestamp: String?) {
+        _ = realtimeClock.accept(timestamp)
+    }
+
     /// 用列表中更新的行情替换较旧的行情。
     func adopt(seedQuote: Quote?, updatedAt: Date?) {
         guard let seedQuote, let updatedAt, updatedAt > lastUpdate ?? .distantPast else { return }
