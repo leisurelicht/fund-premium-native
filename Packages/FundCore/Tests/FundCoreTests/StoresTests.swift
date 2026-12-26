@@ -1,0 +1,543 @@
+import Foundation
+import XCTest
+@testable import FundCore
+
+@MainActor
+final class StoresTests: XCTestCase {
+    /// 可调的时钟。
+    private final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Date
+        init(_ value: Date) { self.value = value }
+        var date: Date {
+            get { lock.withLock { value } }
+            set { lock.withLock { value = newValue } }
+        }
+    }
+
+    private struct Harness {
+        let stub: StubTransport
+        let clock: Clock
+        let trackingErrors: TrackingErrorProvider
+        let list: FundListStore
+        let api: FundAPI
+        let defaults: UserDefaults
+    }
+
+    private func makeHarness(at time: String = "2026-01-10 12:00:00", poll: Duration = .seconds(60)) -> Harness {
+        let stub = StubTransport()
+        let clock = Clock(Fixture.shanghai(time))
+        let defaults = UserDefaults(suiteName: "FundCoreTests-\(UUID().uuidString)")!
+        let api = FundAPI(transport: stub)
+        let now: @Sendable () -> Date = { clock.date }
+        let provider = TrackingErrorProvider(api: api, defaults: defaults, now: now)
+        let list = FundListStore(api: api, trackingErrors: provider, pollInterval: poll, now: now)
+        return Harness(stub: stub, clock: clock, trackingErrors: provider, list: list, api: api, defaults: defaults)
+    }
+
+    private func waitUntil(_ what: String, line: UInt = #line, _ condition: () -> Bool) async {
+        for _ in 0..<400 {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTFail("等待超时：\(what)", line: line)
+    }
+
+    private func stubAuxiliary(_ stub: StubTransport) {
+        stub.on("/funds/", json: #"{"data":{"fund":{"fees":[{"rate_pct":0.6},{"rate_pct":0.2}]}}}"#)
+        stub.on("/rankings/", json: #"{"data":[{"fund":{"code":"513100"},"rules":[{"action":"create","status":"limited"}]}]}"#)
+        stub.on("/premium-trend", json: #"{"data":[{"trading_date":"2026-01-05","median_indicative_premium_pct":1.2}]}"#)
+
+        let days = Fixture.days(from: "2025-12-01", count: 31)
+        let nav = days.enumerated().map { #"{"valuation_date":"\#($1)","nav":\#($0.isMultiple(of: 2) ? 1.0 : 1.001)}"# }
+        let points = days.map { #"{"trading_date":"\#($0)","close":100}"# }
+        stub.on("/nav-history", json: #"{"data":[\#(nav.joined(separator: ","))]}"#)
+        stub.on("/benchmark", json: #"{"data":{"points":[\#(points.joined(separator: ","))]}}"#)
+    }
+
+    // MARK: 列表
+
+    func testListLoadsQuotesAndAuxiliaryData() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        stubAuxiliary(h.stub)
+        XCTAssertEqual(h.list.phase, .loading)
+        XCTAssertFalse(h.list.isTrading, "2026-01-10 是周六")
+
+        await h.list.refresh()
+        XCTAssertEqual(h.list.phase, .loaded)
+        XCTAssertEqual(h.list.currentCards.count, 12)
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), 1)
+
+        await waitUntil("费率与跟踪误差") {
+            h.list.cards.values.joined().allSatisfy { $0.feeText == "0.80%" && $0.trackingErrorText != "--" }
+        }
+        let card = h.list.currentCards.first { $0.id == "513100" }
+        XCTAssertEqual(card?.subscription, .limited)
+        XCTAssertEqual(h.list.cards[.us50]?.map(\.trackingErrorText), ["无基准", "无基准"])
+        XCTAssertEqual(h.stub.count("us-50/benchmark"), 0)
+        await waitUntil("趋势") { h.list.trends.count == 4 }
+
+        // 再次刷新不重复请求已成功的辅助数据
+        let before = h.stub.requests.count
+        await h.list.refresh(manual: true)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(h.stub.requests.count, before + 1)
+    }
+
+    func testInitialFailureThenRetry() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", error: .notConnectedToInternet)
+        await h.list.refresh()
+        XCTAssertEqual(h.list.phase, .failed("网络请求失败，请检查网络后重试"))
+
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await h.list.refresh(manual: true)
+        XCTAssertEqual(h.list.phase, .loaded)
+        XCTAssertFalse(h.list.isRefreshing)
+    }
+
+    func testAuxiliaryFailuresDoNotBlockAndRetryOnlyManually() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        h.stub.on("qdiilens.com", json: "{}", status: 500)
+        await h.list.refresh()
+        XCTAssertEqual(h.list.phase, .loaded)
+        await waitUntil("全部辅助请求失败") { h.stub.count("/funds/") >= 19 && h.stub.count("/benchmark") >= 3 }
+        XCTAssertEqual(h.list.currentCards.first?.feeText, "--")
+        XCTAssertEqual(h.list.currentCards.first?.trackingErrorText, "--")
+        XCTAssertNil(h.list.currentTrend)
+        try? await Task.sleep(for: .milliseconds(50))
+
+        let before = h.stub.requests.count
+        await h.list.refresh()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(h.stub.requests.count, before + 1, "自动刷新不重试失败的辅助请求")
+
+        stubAuxiliary(h.stub)
+        await h.list.refresh(manual: true)
+        await waitUntil("手动刷新后补全") { h.list.currentCards.allSatisfy { $0.feeText == "0.80%" } }
+    }
+
+    func testRefreshFailureKeepsOldData() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await h.list.refresh()
+        let cards = h.list.currentCards
+
+        h.stub.on("qt.gtimg.cn", error: .timedOut)
+        await h.list.refresh()
+        XCTAssertEqual(h.list.phase, .loaded)
+        XCTAssertEqual(h.list.currentCards.map(\.priceText), cards.map(\.priceText))
+        XCTAssertTrue(h.list.isStale)
+        XCTAssertNil(h.list.notice, "自动刷新失败不弹提示")
+
+        await h.list.refresh(manual: true)
+        XCTAssertEqual(h.list.notice?.text, "行情刷新失败")
+
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes(price: "2.500"))
+        await h.list.refresh()
+        XCTAssertFalse(h.list.isStale)
+        XCTAssertEqual(h.list.currentCards.first?.priceText, "2.500")
+    }
+
+    func testConcurrentRefreshesShareOneRequest() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn") { _ in
+            try await Task.sleep(for: .milliseconds(60))
+            return HTTPResponse(status: 200, body: Fixture.allQuotes())
+        }
+        async let a: Void = h.list.refresh()
+        async let b: Void = h.list.refresh(manual: true)
+        async let c: Void = h.list.refresh(manual: true)
+        _ = await (a, b, c)
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), 1)
+        XCTAssertFalse(h.list.isRefreshing)
+    }
+
+    func testPartialQuotesShowPlaceholders() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes(excluding: ["513100"]))
+        await h.list.refresh()
+        XCTAssertEqual(h.list.currentCards.count, 12)
+        XCTAssertEqual(h.list.currentCards.last?.id, "513100", "缺失溢折率排最后")
+        XCTAssertEqual(h.list.currentCards.last?.priceText, "--")
+    }
+
+    // MARK: 轮询
+
+    func testPollingOnlyDuringTradingHours() async {
+        let h = makeHarness(at: "2026-01-05 10:00:00", poll: .milliseconds(20))
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        h.list.startPolling(force: true)
+        await waitUntil("交易时段持续轮询") { h.stub.count("qt.gtimg.cn") >= 3 }
+
+        h.clock.date = Fixture.shanghai("2026-01-05 12:00:00")
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertFalse(h.list.isTrading)
+        let idle = h.stub.count("qt.gtimg.cn")
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), idle, "午休不轮询")
+
+        h.clock.date = Fixture.shanghai("2026-01-05 13:00:00")
+        await waitUntil("下午恢复") { h.stub.count("qt.gtimg.cn") > idle }
+        h.list.stop()
+        try? await Task.sleep(for: .milliseconds(40))
+        let stopped = h.stub.requests.count
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(h.stub.requests.count, stopped, "停止后不再有任何请求")
+    }
+
+    func testStopThenRestartRefreshesImmediately() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn") { _ in
+            try await Task.sleep(for: .seconds(30))
+            throw URLError(.timedOut)
+        }
+        h.list.startPolling(force: true)
+        await waitUntil("首个请求发出") { h.stub.count("qt.gtimg.cn") == 1 }
+        h.list.stop()
+
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        h.list.startPolling(force: true)
+        await waitUntil("重新打开后立即刷新") { h.list.phase == .loaded }
+        h.list.stop()
+    }
+
+    func testReturningWithinThirtySecondsDoesNotRefetch() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await h.list.refresh()
+        h.clock.date += 20
+        h.list.startPolling(force: false)
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), 1)
+        h.list.pausePolling()
+
+        h.clock.date += 20
+        h.list.startPolling(force: false)
+        await waitUntil("超过 30 秒重新拉取") { h.stub.count("qt.gtimg.cn") == 2 }
+        h.list.stop()
+    }
+
+    func testAuxiliaryReloadsOnNewShanghaiDay() async {
+        let h = makeHarness(at: "2026-01-10 23:59:00")
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        stubAuxiliary(h.stub)
+        await h.list.refresh()
+        await waitUntil("首日加载完成") { h.stub.count("/nav-history") == 17 && h.list.trends.count == 4 }
+        await waitUntil("首日费率") { h.list.cards.values.joined().allSatisfy { $0.feeText != "--" } }
+        try? await Task.sleep(for: .milliseconds(30))
+
+        h.clock.date += 120
+        await h.list.refresh()
+        await waitUntil("次日重新加载") { h.stub.count("/nav-history") == 34 && h.stub.count("/premium-trend") == 8 }
+    }
+
+    func testCancelledBeforeStartLeavesNothingRunning() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        // 弹窗打开后立即关闭：轮询任务还没开始执行
+        h.list.startPolling(force: true)
+        h.list.stop()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(h.stub.requests.isEmpty)
+
+        // 刷新任务刚创建就停止：无论它是否已开始执行，停止之后都不应再发请求
+        let pending = Task { await h.list.refresh(manual: true) }
+        while !h.list.isRefreshing { await Task.yield() }
+        h.list.stop()
+        let count = h.stub.requests.count
+        await pending.value
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(h.list.isRefreshing)
+        XCTAssertEqual(h.stub.requests.count, count, "停止后不应再启动任何请求")
+
+        let detail = makeDetail(h)
+        let loading = Task { await detail.refresh() }
+        await Task.yield()
+        detail.cancel()
+        await loading.value
+        XCTAssertFalse(detail.isRefreshing, "取消后刷新按钮必须可用")
+    }
+
+    func testBenchmarkFailureIsRequestedOncePerIndex() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        stubAuxiliary(h.stub)
+        h.stub.on("/benchmark", json: "", status: 500)
+        await h.list.refresh()
+        await waitUntil("三个指数的基准都已请求") { h.stub.count("/benchmark") >= 3 }
+        try? await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(h.stub.count("/benchmark"), 3, "基准失败后不应按基金逐只重复请求")
+        XCTAssertEqual(h.stub.count("/nav-history"), 0)
+    }
+
+    func testManualRefreshDuringAuxiliaryLoadRetriesEarlierFailures() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        stubAuxiliary(h.stub)
+        h.stub.on("nasdaq-100/premium-trend", json: "", status: 500)
+        h.stub.on("sp-500/premium-trend") { _ in
+            try await Task.sleep(for: .milliseconds(120))
+            throw URLError(.timedOut)
+        }
+        await h.list.refresh()
+        await waitUntil("首个趋势已失败") { h.stub.count("nasdaq-100/premium-trend") == 1 }
+        try? await Task.sleep(for: .milliseconds(30))
+        h.stub.on("nasdaq-100/premium-trend", json: #"{"data":[{"trading_date":"2026-01-05","median_indicative_premium_pct":2}]}"#)
+        await h.list.refresh(manual: true)
+        await waitUntil("在途批次结束后补做重试") { h.list.trends[.nasdaq100] != nil }
+    }
+
+    func testStopClearsNotice() async {
+        let h = makeHarness()
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await h.list.refresh()
+        h.stub.on("qt.gtimg.cn", error: .timedOut)
+        await h.list.refresh(manual: true)
+        XCTAssertNotNil(h.list.notice)
+        h.list.stop()
+        XCTAssertNil(h.list.notice, "重新打开时不应再弹出旧提示")
+    }
+
+    // MARK: 跟踪误差缓存
+
+    func testTrackingErrorCachePersistsForTheDayOnly() async throws {
+        let h = makeHarness(at: "2026-01-10 10:00:00")
+        stubAuxiliary(h.stub)
+        let fund = FundPool.find("513100")!
+        let text = try await h.trackingErrors.text(for: fund)
+        XCTAssertTrue(text.hasSuffix("%"))
+        _ = try await h.trackingErrors.text(for: fund)
+        XCTAssertEqual(h.stub.count("/nav-history"), 1)
+
+        let clock = h.clock
+        let relaunched = TrackingErrorProvider(api: h.api, defaults: h.defaults, now: { clock.date })
+        let cached = try await relaunched.text(for: fund)
+        XCTAssertEqual(cached, text)
+        XCTAssertEqual(h.stub.count("/nav-history"), 1, "重启后当天仍命中缓存")
+
+        clock.date = Fixture.shanghai("2026-01-11 00:00:01")
+        XCTAssertTrue(relaunched.cachedTexts().isEmpty)
+        _ = try await relaunched.text(for: fund)
+        XCTAssertEqual(h.stub.count("/nav-history"), 2, "跨天失效")
+    }
+
+    // MARK: 详情
+
+    private func makeDetail(_ h: Harness, code: String = "513100", seed: Quote? = nil) -> FundDetailStore {
+        let clock = h.clock
+        return FundDetailStore(
+            meta: FundPool.find(code)!, api: h.api, trackingErrors: h.trackingErrors,
+            seedQuote: seed, now: { clock.date }
+        )
+    }
+
+    private func stubDetail(_ stub: StubTransport) {
+        stubAuxiliary(stub)
+        stub.on("qt.gtimg.cn", data: Fixture.gb18030(Fixture.quoteLine()))
+        stub.on("fqkline", json: #"{"code":0,"data":{"sh513100":{"qfqday":[["2026-01-05","1","2","3","0.5","9"]]}}}"#)
+        stub.on("/premium-history", json: #"{"data":[{"trading_date":"2026-01-05","indicative_premium_pct":1.5}]}"#)
+        stub.on("513100/quote", json: #"{"data":{"market_price":2.2}}"#)
+    }
+
+    func testDetailLoadsEverything() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        XCTAssertEqual(detail.phase, .loading)
+        await detail.refresh()
+        XCTAssertEqual(detail.phase, .loaded)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        XCTAssertEqual(detail.priceChart?.latestText, "2.000")
+        XCTAssertEqual(detail.premiumChart?.latestText, "+1.50%")
+        XCTAssertEqual(detail.feeText, "0.80%")
+        XCTAssertTrue(detail.trackingErrorText.hasSuffix("%"))
+        XCTAssertFalse(detail.isRefreshing)
+
+        let before = h.stub.requests.count
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.requests.count, before, "30 秒内不重复加载")
+    }
+
+    func testDetailSurvivesPartialFailure() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        h.stub.on("qdiilens.com", json: "", status: 500)
+        let detail = makeDetail(h)
+        await detail.refresh()
+        XCTAssertEqual(detail.phase, .loaded)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        XCTAssertNotNil(detail.priceChart)
+        XCTAssertNil(detail.premiumChart)
+        XCTAssertTrue(detail.hasLoadedCharts)
+        XCTAssertEqual(detail.feeText, "--")
+        XCTAssertEqual(detail.trackingErrorText, "--")
+    }
+
+    func testDetailTotalFailure() async {
+        let h = makeHarness()
+        let empty = makeDetail(h)
+        await empty.refresh()
+        XCTAssertEqual(empty.phase, .failed("行情加载失败，请稍后重试"))
+
+        let seeded = makeDetail(h, seed: QuoteParser.parse(Fixture.quoteLine())[0])
+        XCTAssertEqual(seeded.phase, .loaded, "列表行情先行展示")
+        await seeded.refresh()
+        XCTAssertEqual(seeded.phase, .loaded)
+        XCTAssertEqual(seeded.quote?.priceText, "2.142")
+        XCTAssertEqual(seeded.notice?.text, "刷新失败，请稍后重试")
+    }
+
+    func testDetailRefreshFailureKeepsCharts() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        await detail.refresh()
+        h.stub.on("http", error: .notConnectedToInternet)
+        await detail.refresh()
+        XCTAssertNotNil(detail.priceChart)
+        XCTAssertNotNil(detail.premiumChart)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        XCTAssertNotNil(detail.notice)
+    }
+
+    /// 腾讯行情失败时，不能用上一交易日的快照覆盖已展示的实时价。
+    func testDetailKeepsRealtimeQuoteWhenOnlySnapshotSucceeds() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        await detail.refresh()
+        let updated = detail.lastUpdate
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+
+        h.clock.date += 60
+        h.stub.on("qt.gtimg.cn", error: .timedOut)
+        await detail.refresh()
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        XCTAssertEqual(detail.quote?.openText, "2.130")
+        XCTAssertEqual(detail.lastUpdate, updated, "行情没有更新，时间也不应变化")
+        XCTAssertNotNil(detail.notice)
+    }
+
+    func testSlowKlineDoesNotBlockOtherSections() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        h.stub.on("fqkline") { _ in
+            try await Task.sleep(for: .seconds(30))
+            throw URLError(.timedOut)
+        }
+        let detail = makeDetail(h)
+        let loading = Task { await detail.refresh() }
+        await waitUntil("其余区域先显示") {
+            detail.quote != nil && detail.premiumChart != nil && detail.feeText == "0.80%"
+        }
+        XCTAssertTrue(detail.hasLoadedCharts)
+        detail.chartMode = .price
+        XCTAssertFalse(detail.hasLoadedCharts, "价格图仍在加载，不应显示暂无数据")
+        detail.cancel()
+        await loading.value
+    }
+
+    func testDetailFallsBackToSnapshotWithoutRealtime() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        h.stub.on("qt.gtimg.cn", error: .timedOut)
+        let detail = makeDetail(h)
+        await detail.refresh()
+        XCTAssertEqual(detail.quote?.priceText, "2.200")
+        XCTAssertNotNil(detail.lastUpdate)
+    }
+
+    func testDetailReloadsAfterBeingCancelledMidway() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        h.stub.on("/nav-history") { _ in
+            try await Task.sleep(for: .seconds(30))
+            throw URLError(.timedOut)
+        }
+        let detail = makeDetail(h)
+        let loading = Task { await detail.refresh() }
+        await waitUntil("行情已更新、正在算跟踪误差") { detail.trackingErrorText == "计算中" }
+        detail.cancel()
+        await loading.value
+        XCTAssertEqual(detail.trackingErrorText, "--")
+
+        stubAuxiliary(h.stub)
+        stubDetail(h.stub)
+        await detail.loadIfNeeded()
+        XCTAssertTrue(detail.trackingErrorText.hasSuffix("%"), "30 秒内重新打开也要补完被取消的加载")
+    }
+
+    // MARK: 根模型
+
+    /// 双栏布局中列表与详情同时可见，两边的价格必须一致。
+    func testFeaturedDetailFollowsListQuotes() async {
+        let stub = StubTransport()
+        stub.on("qt.gtimg.cn", data: Fixture.allQuotes(price: "1.900"))
+        let defaults = UserDefaults(suiteName: "FundCoreTests-\(UUID().uuidString)")!
+        let model = FundAppModel(api: FundAPI(transport: stub), defaults: defaults)
+        await model.list.refresh()
+        model.open("513100")
+        let detail = model.detail(for: "513100")
+        XCTAssertEqual(detail?.quote?.priceText, "1.900")
+
+        stub.on("qt.gtimg.cn", data: Fixture.allQuotes(price: "2.142"))
+        await model.list.refresh()
+        model.syncFeaturedDetail()
+        XCTAssertEqual(detail?.quote?.priceText, "2.142")
+        XCTAssertEqual(detail?.lastUpdate, model.list.lastUpdate)
+
+        // 只同步了行情，图表等数据仍需加载
+        stubDetail(stub)
+        await detail?.loadIfNeeded()
+        XCTAssertNotNil(detail?.priceChart)
+        model.list.stop()
+    }
+
+    func testCancelDoesNotLeaveTrackingErrorCalculating() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        h.stub.on("/nav-history") { _ in
+            try await Task.sleep(for: .seconds(30))
+            throw URLError(.timedOut)
+        }
+        let detail = makeDetail(h)
+        let loading = Task { await detail.refresh() }
+        await waitUntil("开始计算") { detail.trackingErrorText == "计算中" }
+        detail.cancel()
+        await loading.value
+        XCTAssertEqual(detail.trackingErrorText, "--")
+        h.stub.on("/nav-history", error: .timedOut)
+        await detail.refresh()
+        XCTAssertEqual(detail.trackingErrorText, "--")
+    }
+
+    func testAppModelVisibilityAndNavigation() async {
+        let stub = StubTransport()
+        stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        let defaults = UserDefaults(suiteName: "FundCoreTests-\(UUID().uuidString)")!
+        let model = FundAppModel(api: FundAPI(transport: stub), defaults: defaults)
+        XCTAssertNil(model.featuredCode)
+
+        model.setActive(true)
+        await waitUntil("激活后立即刷新") { model.list.phase == .loaded }
+        XCTAssertEqual(model.featuredCode, model.list.currentCards.first?.id)
+
+        model.open("513300")
+        XCTAssertEqual(model.featuredCode, "513300")
+        XCTAssertEqual(model.detail(for: "513300")?.quote?.priceText, "2.142")
+        XCTAssertTrue(model.detail(for: "513300") === model.detail(for: "513300"))
+        XCTAssertNil(model.detail(for: "000000"))
+
+        model.selectIndex(.dowJones)
+        XCTAssertEqual(model.featuredCode, "513400")
+
+        let count = stub.count("qt.gtimg.cn")
+        model.setActive(false)
+        model.setActive(true)
+        await waitUntil("重新激活立即刷新") { stub.count("qt.gtimg.cn") > count }
+        model.setActive(false)
+    }
+}

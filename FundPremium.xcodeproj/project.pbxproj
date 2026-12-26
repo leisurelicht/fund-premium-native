@@ -1,0 +1,508 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		08B2B8CE4EB2AA9314D4853B /* FundCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4B143B4510F76CBDDD3070EA /* FundCore */; };
+		3E90FC8989562A7A3EAA090C /* FundPremiumMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5159371427948A8141FCB4E8 /* FundPremiumMacApp.swift */; };
+		5F89AFEC84159CFC18146EAB /* FundCore in Frameworks */ = {isa = PBXBuildFile; productRef = 727BAC22AEAE38F67379A572 /* FundCore */; };
+		622792BCBB05DF55A345B733 /* PopoverRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C36D81A91BA300B14731C58C /* PopoverRootView.swift */; };
+		71419FC4C90A77A252D9125D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 35CE0773487C52C3C9583A06 /* Assets.xcassets */; };
+		77FAD1171FDFFC3F42F86BB7 /* StatusItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BE212C84EB48844653E882B /* StatusItemController.swift */; };
+		8C3883C4D0DF9513219D6B5D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5F38E2589E1FA130BF2FDC1A /* Assets.xcassets */; };
+		A85D9BA23AA3251691F08217 /* FundPremiumiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F5CE0573916602F1FB4A4CE /* FundPremiumiOSApp.swift */; };
+		B3D05F09145D5E833D8F6814 /* FundUI in Frameworks */ = {isa = PBXBuildFile; productRef = D5B1D942345A604D53D706AB /* FundUI */; };
+		DB9F70F7BD3E3C68B2A9DC46 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B8CC5978C0DC44D88E17E44 /* RootView.swift */; };
+		F8573DB5F29B81252ED1FE77 /* FundUI in Frameworks */ = {isa = PBXBuildFile; productRef = 0C720A2E6894042C277C3FF7 /* FundUI */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0ACE7C759F227271E9775EFD /* FundPremiumMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FundPremiumMac.entitlements; sourceTree = "<group>"; };
+		2A930057DA9E8A7E33E16DA9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		2B8CC5978C0DC44D88E17E44 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		35CE0773487C52C3C9583A06 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5159371427948A8141FCB4E8 /* FundPremiumMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FundPremiumMacApp.swift; sourceTree = "<group>"; };
+		5F38E2589E1FA130BF2FDC1A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		6F5CE0573916602F1FB4A4CE /* FundPremiumiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FundPremiumiOSApp.swift; sourceTree = "<group>"; };
+		741B60AF2F989208C04D53ED /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7BE212C84EB48844653E882B /* StatusItemController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusItemController.swift; sourceTree = "<group>"; };
+		8C33BB1F4A338224D8BD9375 /* FundCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FundCore; path = Packages/FundCore; sourceTree = SOURCE_ROOT; };
+		A4808114A046294BB10339F6 /* FundUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FundUI; path = Packages/FundUI; sourceTree = SOURCE_ROOT; };
+		C36D81A91BA300B14731C58C /* PopoverRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverRootView.swift; sourceTree = "<group>"; };
+		E0EB214B28C82F0CDABD4C2D /* FundPremiumiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FundPremiumiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FEE3B017E25F5E3A046E008D /* FundPremiumMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FundPremiumMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4A29AA27859BF7B47FA641CA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5F89AFEC84159CFC18146EAB /* FundCore in Frameworks */,
+				F8573DB5F29B81252ED1FE77 /* FundUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6308A1C78B6054ED18694F8E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				08B2B8CE4EB2AA9314D4853B /* FundCore in Frameworks */,
+				B3D05F09145D5E833D8F6814 /* FundUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		22FBCB5E730A15774FDD2BEA /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				8C33BB1F4A338224D8BD9375 /* FundCore */,
+				A4808114A046294BB10339F6 /* FundUI */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		4866046BB25FC5A5B14FCA45 /* macOS */ = {
+			isa = PBXGroup;
+			children = (
+				5F38E2589E1FA130BF2FDC1A /* Assets.xcassets */,
+				0ACE7C759F227271E9775EFD /* FundPremiumMac.entitlements */,
+				5159371427948A8141FCB4E8 /* FundPremiumMacApp.swift */,
+				2A930057DA9E8A7E33E16DA9 /* Info.plist */,
+				C36D81A91BA300B14731C58C /* PopoverRootView.swift */,
+				7BE212C84EB48844653E882B /* StatusItemController.swift */,
+			);
+			path = macOS;
+			sourceTree = "<group>";
+		};
+		534471AE8C42AD1699A7971B = {
+			isa = PBXGroup;
+			children = (
+				59084E1E1C12E091E115D449 /* Apps */,
+				22FBCB5E730A15774FDD2BEA /* Packages */,
+				ACA2E95D32265766C161375B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		59084E1E1C12E091E115D449 /* Apps */ = {
+			isa = PBXGroup;
+			children = (
+				D12996BF57843A29B3301C23 /* iOS */,
+				4866046BB25FC5A5B14FCA45 /* macOS */,
+			);
+			path = Apps;
+			sourceTree = "<group>";
+		};
+		ACA2E95D32265766C161375B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				E0EB214B28C82F0CDABD4C2D /* FundPremiumiOS.app */,
+				FEE3B017E25F5E3A046E008D /* FundPremiumMac.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D12996BF57843A29B3301C23 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				35CE0773487C52C3C9583A06 /* Assets.xcassets */,
+				6F5CE0573916602F1FB4A4CE /* FundPremiumiOSApp.swift */,
+				741B60AF2F989208C04D53ED /* Info.plist */,
+				2B8CC5978C0DC44D88E17E44 /* RootView.swift */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		060C3A35F12DFE271D9988B3 /* FundPremiumiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DCF16B60E27CC9277CF2DD16 /* Build configuration list for PBXNativeTarget "FundPremiumiOS" */;
+			buildPhases = (
+				C30E5EB8D8D9C58B9D2A18F0 /* Sources */,
+				796F884DC13D8B553FE4FB30 /* Resources */,
+				4A29AA27859BF7B47FA641CA /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FundPremiumiOS;
+			packageProductDependencies = (
+				727BAC22AEAE38F67379A572 /* FundCore */,
+				0C720A2E6894042C277C3FF7 /* FundUI */,
+			);
+			productName = FundPremiumiOS;
+			productReference = E0EB214B28C82F0CDABD4C2D /* FundPremiumiOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6F5527181EF93E7E00A1FA05 /* FundPremiumMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 065124A6F3B77633F022AC09 /* Build configuration list for PBXNativeTarget "FundPremiumMac" */;
+			buildPhases = (
+				F28E55E1802318BEFBA85CB3 /* Sources */,
+				1E3E081303C1068E28B0D5B6 /* Resources */,
+				6308A1C78B6054ED18694F8E /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FundPremiumMac;
+			packageProductDependencies = (
+				4B143B4510F76CBDDD3070EA /* FundCore */,
+				D5B1D942345A604D53D706AB /* FundUI */,
+			);
+			productName = FundPremiumMac;
+			productReference = FEE3B017E25F5E3A046E008D /* FundPremiumMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		ABDC23BEE92E310EEF5A6C90 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					060C3A35F12DFE271D9988B3 = {
+						ProvisioningStyle = Automatic;
+					};
+					6F5527181EF93E7E00A1FA05 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = C98C480FB8DDB9362132A856 /* Build configuration list for PBXProject "FundPremium" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 534471AE8C42AD1699A7971B;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				E9BCB7A7F83808788FD24AC5 /* XCLocalSwiftPackageReference "Packages/FundCore" */,
+				CFD664838C1612F4F2F483FB /* XCLocalSwiftPackageReference "Packages/FundUI" */,
+			);
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6F5527181EF93E7E00A1FA05 /* FundPremiumMac */,
+				060C3A35F12DFE271D9988B3 /* FundPremiumiOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1E3E081303C1068E28B0D5B6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8C3883C4D0DF9513219D6B5D /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		796F884DC13D8B553FE4FB30 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				71419FC4C90A77A252D9125D /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C30E5EB8D8D9C58B9D2A18F0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A85D9BA23AA3251691F08217 /* FundPremiumiOSApp.swift in Sources */,
+				DB9F70F7BD3E3C68B2A9DC46 /* RootView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F28E55E1802318BEFBA85CB3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3E90FC8989562A7A3EAA090C /* FundPremiumMacApp.swift in Sources */,
+				622792BCBB05DF55A345B733 /* PopoverRootView.swift in Sources */,
+				77FAD1171FDFFC3F42F86BB7 /* StatusItemController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		115E60C6B246A153053B9895 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		27DDE843DED3A606C036D67F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Apps/iOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.fundpremium.ios;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		3ED1D0DFB57360724EE642D6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Apps/macOS/FundPremiumMac.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Apps/macOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.fundpremium.mac;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		73ADA5350AD45B27B8FAABCD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Apps/macOS/FundPremiumMac.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Apps/macOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.fundpremium.mac;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		A45E21D17F6580DF52C8007D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Apps/iOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.fundpremium.ios;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		AE66E82E443312582871D462 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		065124A6F3B77633F022AC09 /* Build configuration list for PBXNativeTarget "FundPremiumMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73ADA5350AD45B27B8FAABCD /* Debug */,
+				3ED1D0DFB57360724EE642D6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C98C480FB8DDB9362132A856 /* Build configuration list for PBXProject "FundPremium" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE66E82E443312582871D462 /* Debug */,
+				115E60C6B246A153053B9895 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DCF16B60E27CC9277CF2DD16 /* Build configuration list for PBXNativeTarget "FundPremiumiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				27DDE843DED3A606C036D67F /* Debug */,
+				A45E21D17F6580DF52C8007D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		CFD664838C1612F4F2F483FB /* XCLocalSwiftPackageReference "Packages/FundUI" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/FundUI;
+		};
+		E9BCB7A7F83808788FD24AC5 /* XCLocalSwiftPackageReference "Packages/FundCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/FundCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0C720A2E6894042C277C3FF7 /* FundUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FundUI;
+		};
+		4B143B4510F76CBDDD3070EA /* FundCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FundCore;
+		};
+		727BAC22AEAE38F67379A572 /* FundCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FundCore;
+		};
+		D5B1D942345A604D53D706AB /* FundUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FundUI;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = ABDC23BEE92E310EEF5A6C90 /* Project object */;
+}

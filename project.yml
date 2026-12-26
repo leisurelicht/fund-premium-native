@@ -1,0 +1,62 @@
+# XcodeGen 配置。仓库已提交生成好的 FundPremium.xcodeproj，可直接打开；
+# 修改本文件后运行 `xcodegen generate` 重新生成。
+name: FundPremium
+options:
+  bundleIdPrefix: com.example.fundpremium
+  developmentLanguage: zh-Hans
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    CODE_SIGN_STYLE: Automatic
+packages:
+  FundCore:
+    path: Packages/FundCore
+  FundUI:
+    path: Packages/FundUI
+targets:
+  FundPremiumMac:
+    type: application
+    platform: macOS
+    sources: [Apps/macOS]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.fundpremium.mac
+        INFOPLIST_FILE: Apps/macOS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Apps/macOS/FundPremiumMac.entitlements
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies: &packages
+      - package: FundCore
+      - package: FundUI
+  FundPremiumiOS:
+    type: application
+    platform: iOS
+    sources: [Apps/iOS]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.fundpremium.ios
+        INFOPLIST_FILE: Apps/iOS/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies: *packages
+schemes:
+  FundPremiumMac:
+    build:
+      targets:
+        FundPremiumMac: all
+    test:
+      targets:
+        - package: FundCore/FundCoreTests
+  FundPremiumiOS:
+    build:
+      targets:
+        FundPremiumiOS: all
+    test:
+      targets:
+        - package: FundCore/FundCoreTests
