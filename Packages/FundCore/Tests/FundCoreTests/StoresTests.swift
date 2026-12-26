@@ -342,6 +342,48 @@ final class StoresTests: XCTestCase {
         stub.on("513100/quote", json: #"{"data":{"market_price":2.2}}"#)
     }
 
+    func testDelayedQuotesCannotRollBackListOrDetail() async {
+        let h = makeHarness()
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        await h.list.refresh()
+        await detail.refresh()
+        XCTAssertEqual(h.stub.count("513100/quote"), 0)
+        let older = Fixture.quoteLine(price: "1.900").replacingOccurrences(of: "20260105", with: "20260104")
+        h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(older))
+        h.clock.date += 60
+        await h.list.refresh()
+        await detail.refresh()
+        XCTAssertTrue(h.list.isStale)
+        XCTAssertTrue(detail.isStale)
+        XCTAssertEqual(h.list.seed(for: "513100").quote?.price, 2.142)
+        XCTAssertNil(h.list.freshQuote(for: "513100"))
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        detail.adopt(seedQuote: QuoteParser.parse(older).first, updatedAt: h.clock.date)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+        stubDetail(h.stub)
+        await detail.refresh()
+        XCTAssertFalse(detail.isStale)
+        XCTAssertNil(detail.notice)
+    }
+
+    func testMissingPricesAndWrongSymbolDoNotCountAsSuccess() async {
+        let h = makeHarness()
+        let detail = makeDetail(h)
+        h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(
+            Fixture.quoteLine(code: "513500") + Fixture.quoteLine(price: "0")
+        ))
+        h.stub.on("513100/quote", json: #"{"data":{"market_price":null,"nav":2}}"#)
+        await detail.refresh()
+        XCTAssertNil(detail.quote)
+        XCTAssertNil(detail.lastUpdate)
+        h.stub.on("513100/quote", json: #"{"data":{"market_price":2.2,"nav":2,"trading_date":"2026-01-04"}}"#)
+        await detail.refresh()
+        XCTAssertEqual(detail.quote?.sourceText, "QDII Lens 快照 · 2026-01-04")
+        XCTAssertEqual(detail.quote?.premiumText, "+10.00%")
+        XCTAssertEqual(detail.quote?.referenceLabel, "净值 NAV")
+    }
+
     func testDetailLoadsEverything() async {
         let h = makeHarness()
         stubDetail(h.stub)

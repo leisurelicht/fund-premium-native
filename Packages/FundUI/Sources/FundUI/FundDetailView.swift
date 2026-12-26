@@ -46,7 +46,7 @@ public struct FundDetailView: View {
                 if let quote = store.quote { MetricsCard(quote: quote, store: store) }
                 ChartCard(store: store, plotHeight: plotHeight)
                 Button(action: refresh) {
-                    Text("更新 \(store.lastUpdateText) · \(store.isRefreshing ? "刷新中" : "点击刷新")")
+                    Text(store.isRefreshing ? "刷新中" : (store.isStale ? "刷新失败，点击重试" : "点击刷新"))
                         .font(FundFont.small)
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.vertical, 8)
@@ -119,6 +119,12 @@ private struct DetailHeader: View {
                         .minimumScaleFactor(0.5)
                 }
             }
+            if let quote = store.quote {
+                Text((store.isStale ? "刷新失败 · " : "") + quote.sourceText)
+                    .font(FundFont.small)
+                    .foregroundStyle(store.isStale ? Theme.mild : Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -131,10 +137,12 @@ private struct DetailHeader: View {
     @ViewBuilder
     private var priceTexts: some View {
         Text(store.quote?.priceText ?? FundFormat.placeholder)
+            .accessibilityLabel("价格 " + (store.quote?.priceText ?? FundFormat.placeholder))
             .font(FundFont.hero)
             .foregroundStyle(store.quote?.changeTone.priceColor ?? Theme.textPrimary)
             .lineLimit(1)
         Text(store.quote?.changeText ?? FundFormat.placeholder)
+            .accessibilityLabel("涨跌幅 " + (store.quote?.changeText ?? FundFormat.placeholder))
             .font(FundFont.value)
             .foregroundStyle(store.quote?.changeTone.color ?? Theme.neutral)
             .lineLimit(1)
@@ -176,7 +184,7 @@ private struct MetricsCard: View {
             Divider().overlay(Theme.divider)
             AdaptiveRow {
                 cell("昨收", quote.prevCloseText)
-                cell("参考净值", quote.iopvText)
+                cell(quote.referenceLabel, quote.referenceText)
                 cell("成交额", quote.amountText)
             }
             Divider().overlay(Theme.divider)

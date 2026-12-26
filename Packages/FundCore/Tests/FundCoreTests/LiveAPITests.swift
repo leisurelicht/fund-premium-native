@@ -18,7 +18,7 @@ final class LiveAPITests: XCTestCase {
         XCTAssertEqual(Set(quotes.map(\.code)), Set(FundPool.all.map(\.code)))
         for quote in quotes {
             XCTAssertNotNil(quote.price, quote.code)
-            XCTAssertNotNil(quote.iopv, quote.code)
+            XCTAssertNotNil(quote.reference.value, quote.code)
             XCTAssertFalse(quote.name.isEmpty, quote.code)
         }
     }

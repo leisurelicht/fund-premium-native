@@ -54,7 +54,7 @@ public struct FundListView: View {
         case .loaded:
             VStack(spacing: 10) {
                 HStack {
-                    Text("按溢折率从低到高排序")
+                    Text("首次按溢折率升序")
                     Spacer()
                     Text("\(store.currentCards.count) 只")
                 }
@@ -73,7 +73,7 @@ public struct FundListView: View {
                     }
                 }
 
-                Text("最后更新 \(store.lastUpdateText) · 数据仅供参考")
+                Text("时间均为北京时间 · 数据仅供参考")
                     .font(FundFont.small)
                     .foregroundStyle(Theme.textTertiary)
                     .padding(.top, 6)
@@ -178,13 +178,13 @@ private struct StatusRow: View {
                     .fill(store.isTrading ? Theme.down : Theme.textTertiary)
                     .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
-                Text(store.isTrading ? "交易中" : "非交易时段")
+                Text(store.isTrading ? "自动刷新" : "自动刷新已暂停")
             }
             if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
             Button {
                 Task { await store.refresh(manual: true) }
             } label: {
-                Text("更新 \(store.lastUpdateText) · \(action)")
+                Text("获取 \(store.lastUpdateText) · \(action)")
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(store.isStale ? Theme.mild : Theme.textSecondary)
                     .padding(.vertical, 6)

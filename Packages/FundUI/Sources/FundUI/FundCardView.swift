@@ -12,10 +12,14 @@ struct FundCardView: View {
             Divider().overlay(Theme.divider)
             AdaptiveRow {
                 MetricView(label: "溢折率", value: card.premiumText, color: card.premiumTone.color)
-                MetricView(label: "参考净值", value: card.iopvText)
+                MetricView(label: card.referenceLabel, value: card.referenceText)
                 MetricView(label: "成交额", value: card.amountText)
             }
             footer
+            Text(card.quoteTimeText)
+                .font(FundFont.small)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -44,9 +48,11 @@ struct FundCardView: View {
             if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 1) {
                 Text(card.priceText)
+                    .accessibilityLabel("价格 \(card.priceText)")
                     .font(FundFont.price)
                     .foregroundStyle(card.changeTone.priceColor)
                 Text(card.changeText)
+                    .accessibilityLabel("涨跌幅 \(card.changeText)")
                     .font(FundFont.label.weight(.semibold))
                     .foregroundStyle(card.changeTone.color)
             }

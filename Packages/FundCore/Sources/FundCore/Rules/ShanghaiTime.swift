@@ -20,6 +20,31 @@ public enum ShanghaiTime {
         return (930...1130).contains(time) || (1300...1500).contains(time)
     }
 
+    // 严格往返校验，避免把无效日期自动进位到次月。
+    private static func formatter(_ format: String) -> DateFormatter {
+        let result = DateFormatter()
+        result.locale = Locale(identifier: "en_US_POSIX")
+        result.calendar = calendar
+        result.timeZone = timeZone
+        result.dateFormat = format
+        return result
+    }
+
+    private static let quoteFormat = formatter("yyyyMMddHHmmss")
+    private static let dayFormat = formatter("yyyy-MM-dd")
+
+    static func quoteTimestamp(_ raw: String) -> String? {
+        guard raw.utf8.count == 14, let date = quoteFormat.date(from: raw),
+              quoteFormat.string(from: date) == raw else { return nil }
+        return day(date) + " " + FundFormat.clock(date, timeZone: timeZone)
+    }
+
+    static func snapshotDay(_ raw: String?) -> String? {
+        guard let raw, raw.utf8.count == 10, let date = dayFormat.date(from: raw),
+              dayFormat.string(from: date) == raw else { return nil }
+        return raw
+    }
+
     /// yyyy-MM-dd
     public static func day(_ date: Date) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)

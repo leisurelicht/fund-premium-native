@@ -35,6 +35,7 @@ public final class FundListStore {
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let pollInterval: Duration
 
+    @ObservationIgnored private var retainedCodes: Set<String> = []
     @ObservationIgnored private var quotes: [String: Quote] = [:]
     @ObservationIgnored private var orders: [IndexSlug: PremiumOrder] = [:]
     @ObservationIgnored private var subscriptions: [String: SubscriptionStatus] = [:]
@@ -80,7 +81,7 @@ public final class FundListStore {
     }
 
     public var lastUpdateText: String {
-        lastUpdate.map { FundFormat.clock($0) } ?? FundFormat.clockPlaceholder
+        lastUpdate.map { FundFormat.clock($0, timeZone: ShanghaiTime.timeZone) } ?? FundFormat.clockPlaceholder
     }
 
     public func dismissNotice(_ id: Notice.ID) {
@@ -90,6 +91,11 @@ public final class FundListStore {
     /// 供详情页先行展示的实时行情与费率。
     func seed(for code: String) -> (quote: Quote?, fee: String?) {
         (quotes[code], fees[code])
+    }
+
+    /// 回退时保留的旧价仍可展示，但不能当成本轮新报价同步给详情。
+    func freshQuote(for code: String) -> Quote? {
+        retainedCodes.contains(code) ? nil : quotes[code]
     }
 
     // MARK: 轮询
@@ -167,10 +173,19 @@ public final class FundListStore {
 
         switch result {
         case .success(let items):
-            quotes = Dictionary(items.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
+            var incoming = Dictionary(items.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
+            retainedCodes.removeAll()
+            for item in items {
+                guard let previous = quotes[item.code], let old = previous.timestamp,
+                      let next = item.timestamp, next < old else { continue }
+                incoming[item.code] = previous
+                retainedCodes.insert(item.code)
+            }
+            quotes = incoming
             lastUpdate = now()
             isTrading = ShanghaiTime.isTradingHours(now())
-            isStale = false
+            isStale = !retainedCodes.isEmpty
+            notice = nil
             errorMessage = nil
             rebuildCards()
             loadAuxiliary()

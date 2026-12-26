@@ -16,7 +16,7 @@ public enum QuoteParser {
         text.split(separator: ";").compactMap { line in
             guard let equals = line.firstIndex(of: "=") else { return nil }
             let value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard value.count >= 2, value.first == "\"" else { return nil }
+            guard value.count >= 2, value.first == "\"", value.last == "\"" else { return nil }
             let fields = value.dropFirst().dropLast()
                 .split(separator: "~", omittingEmptySubsequences: false)
                 .map(String.init)
@@ -27,27 +27,31 @@ public enum QuoteParser {
     private static func quote(from fields: [String]) -> Quote {
         func number(_ index: Int) -> Double? { leadingNumber(fields[index]) }
 
+        func positive(_ index: Int) -> Double? {
+            number(index).flatMap { $0 > 0 ? $0 : nil }
+        }
+
         // IOPV 在最后一个 CNY 前第 4 位（盘中估值），NAV 在其前第 1 位（最新披露净值）。
         var iopv: Double?
         var nav: Double?
         if let currency = fields.lastIndex(of: "CNY") {
             if currency >= 4, let value = number(currency - 4), value > 0.5 { iopv = value }
-            if currency > 0 { nav = number(currency - 1) }
+            if currency > 0 { nav = positive(currency - 1) }
         }
 
         return Quote(
             code: fields[2],
             name: fields[1],
-            price: number(3),
-            prevClose: number(4),
-            open: number(5),
+            price: positive(3),
+            prevClose: positive(4),
+            open: positive(5),
             change: number(31),
             changePct: number(32),
-            high: number(33),
-            low: number(34),
+            high: positive(33),
+            low: positive(34),
             amountWan: number(37),
             turnover: number(38),
-            iopv: iopv ?? nav,
+            iopv: iopv,
             nav: nav,
             time: fields[30]
         )
@@ -57,6 +61,6 @@ public enum QuoteParser {
     static func leadingNumber(_ text: String) -> Double? {
         let pattern = #/\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/#
         guard let match = text.prefixMatch(of: pattern) else { return nil }
-        return Double(match.1)
+        return Double(match.1).flatMap { $0.isFinite ? $0 : nil }
     }
 }

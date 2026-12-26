@@ -49,10 +49,31 @@ public struct Quote: Codable, Equatable, Sendable {
     public var low: Double?
     public var amountWan: Double?
     public var turnover: Double?
-    /// 参考净值：盘中估值，缺失或 ≤0.5 时为最新披露净值。
+    /// 仅存盘中估值，披露净值单独保留。
     public var iopv: Double?
     public var nav: Double?
     public var time: String
+
+    var reference: QuoteReference { QuoteReference(iopv: iopv, nav: nav) }
+    var timestamp: String? { ShanghaiTime.quoteTimestamp(time) }
+}
+
+struct QuoteReference {
+    let value: Double?
+    let label: String
+
+    init(iopv: Double?, nav: Double?) {
+        if let iopv, iopv.isFinite, iopv > 0.5 {
+            value = iopv
+            label = "估值 IOPV"
+        } else if let nav, nav.isFinite, nav > 0 {
+            value = nav
+            label = "净值 NAV"
+        } else {
+            value = nil
+            label = "参考净值"
+        }
+    }
 }
 
 /// QDII Lens 单基金报价快照。

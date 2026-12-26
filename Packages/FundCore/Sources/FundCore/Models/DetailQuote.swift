@@ -1,8 +1,4 @@
-/// 详情页行情展示数据。腾讯实时行情优先，缺失的字段回退 QDII Lens 快照；
-/// 开高低与换手率只来自腾讯。
-///
-/// 源项目 `applyQuote` 的优先级相反，但快照在盘中给的是上一交易日收盘数据，
-/// 会让同一只基金在列表与详情中显示不同的价格和涨跌幅。
+/// 一次只展示一个来源的报价，避免用上一交易日快照补算盘中溢折率。
 public struct DetailQuote: Equatable, Sendable {
     public let priceText: String
     public let changeText: String
@@ -13,15 +9,23 @@ public struct DetailQuote: Equatable, Sendable {
     public let highText: String
     public let lowText: String
     public let prevCloseText: String
-    public let iopvText: String
+    public let referenceText: String
+    public let referenceLabel: String
+    public let sourceText: String
     public let amountText: String
     public let turnoverText: String
 
     public init(realtime: Quote?, snapshot: FundQuote?) {
+        let snapshot = realtime == nil ? snapshot : nil
+        if let realtime {
+            sourceText = "腾讯行情 · " + (realtime.timestamp.map { $0 + " 北京时间" } ?? "时间未知")
+        } else {
+            sourceText = "QDII Lens 快照 · " + (ShanghaiTime.snapshotDay(snapshot?.tradingDate) ?? "日期未知")
+        }
         let price = realtime?.price ?? snapshot?.marketPrice
-        let iopv = realtime?.iopv ?? snapshot?.iopv
+        let reference = realtime?.reference ?? QuoteReference(iopv: snapshot?.iopv, nav: snapshot?.nav)
         let changePct = realtime?.changePct ?? snapshot?.priceChangePct
-        let premium = FundMath.premium(price: price, nav: iopv) ?? snapshot?.indicativePremiumPct
+        let premium = FundMath.premium(price: price, nav: reference.value)
         let amountWan = realtime?.amountWan ?? snapshot?.turnoverCny.map { $0 / 10000 }
 
         priceText = FundFormat.price(price)
@@ -33,7 +37,8 @@ public struct DetailQuote: Equatable, Sendable {
         highText = FundFormat.price(realtime?.high)
         lowText = FundFormat.price(realtime?.low)
         prevCloseText = FundFormat.price(realtime?.prevClose ?? snapshot?.prevClose)
-        iopvText = FundFormat.price(iopv)
+        referenceText = FundFormat.price(reference.value)
+        referenceLabel = reference.label
         amountText = FundFormat.amount(wan: amountWan)
         turnoverText = FundFormat.plainPercent(realtime?.turnover)
     }

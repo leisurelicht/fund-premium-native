@@ -23,7 +23,8 @@ public struct FundAPI: Sendable {
         guard let text = QuoteParser.decode(response.body) else {
             throw FundAPIError.badResponse(label: label, status: response.status)
         }
-        let quotes = QuoteParser.parse(text)
+        let requested = Set(funds.map(\.code))
+        let quotes = QuoteParser.parse(text).filter { requested.contains($0.code) && $0.price != nil }
         if quotes.isEmpty { throw FundAPIError.noData("行情数据为空") }
         return quotes
     }
@@ -50,7 +51,9 @@ public struct FundAPI: Sendable {
 
     public func fundQuote(code: String) async throws -> FundQuote {
         let payload: ObjectPayload<FundQuoteRow> = try await qdii("报价", "/funds/\(code)/quote")
-        guard let row = payload.data else { throw FundAPIError.noData("QDII Lens 报价数据为空") }
+        guard let row = payload.data, let price = row.quote.marketPrice, price > 0 else {
+            throw FundAPIError.noData("QDII Lens 报价数据为空")
+        }
         return row.quote
     }
 

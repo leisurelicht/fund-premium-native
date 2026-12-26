@@ -207,16 +207,18 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(merged.priceText, card.priceText)
         XCTAssertEqual(merged.changeText, card.changeText)
         XCTAssertEqual(merged.premiumText, card.premiumText)
-        XCTAssertEqual(merged.iopvText, card.iopvText)
+        XCTAssertEqual(merged.referenceText, card.referenceText)
         XCTAssertEqual(merged.amountText, card.amountText)
 
         var partial = realtime
         partial.iopv = nil
         partial.amountWan = nil
         let filled = DetailQuote(realtime: partial, snapshot: stale)
-        XCTAssertEqual(filled.iopvText, "2.000")
-        XCTAssertEqual(filled.amountText, "5.00亿")
-        XCTAssertEqual(filled.premiumText, "+7.10%")
+        XCTAssertEqual(filled.referenceText, "2.040")
+        XCTAssertEqual(filled.amountText, "--")
+        XCTAssertEqual(filled.premiumText, "+5.00%")
+        partial.nav = nil
+        XCTAssertEqual(DetailQuote(realtime: partial, snapshot: stale).premiumText, "--")
 
         let snapshotOnly = DetailQuote(realtime: nil, snapshot: FundQuote(marketPrice: 2, iopv: 2))
         XCTAssertEqual(snapshotOnly.premiumText, "+0.00%")

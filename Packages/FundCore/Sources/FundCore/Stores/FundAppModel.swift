@@ -40,7 +40,7 @@ public final class FundAppModel {
     }
 
     private func syncDetail(_ code: String) {
-        details[code]?.adopt(seedQuote: list.seed(for: code).quote, updatedAt: list.lastUpdate)
+        details[code]?.adopt(seedQuote: list.freshQuote(for: code), updatedAt: list.lastUpdate)
     }
 
     public func selectIndex(_ index: IndexSlug) {

@@ -22,6 +22,7 @@ public final class FundDetailStore: Identifiable {
     public private(set) var feeText: String
     public private(set) var trackingErrorText: String
     public private(set) var isRefreshing = false
+    public private(set) var isStale = false
     public private(set) var lastUpdate: Date?
     public private(set) var notice: Notice?
 
@@ -39,7 +40,6 @@ public final class FundDetailStore: Identifiable {
     /// 上次完整加载的时间。列表同步来的行情只更新 `lastUpdate`，不影响图表等数据的过期判断。
     @ObservationIgnored private var loadedAt: Date?
     @ObservationIgnored private var realtime: Quote?
-    @ObservationIgnored private var snapshot: FundQuote?
 
     public init(
         meta: EtfMeta,
@@ -69,10 +69,6 @@ public final class FundDetailStore: Identifiable {
     /// 当前图表的首轮请求是否已结束，用于区分「加载中」与「暂无数据」。
     public var hasLoadedCharts: Bool { loadedCharts.contains(chartMode) }
 
-    public var lastUpdateText: String {
-        lastUpdate.map { FundFormat.clock($0) } ?? FundFormat.clockPlaceholder
-    }
-
     public func dismissNotice(_ id: Notice.ID) {
         if notice?.id == id { notice = nil }
     }
@@ -80,8 +76,11 @@ public final class FundDetailStore: Identifiable {
     /// 用列表中更新的行情替换较旧的行情。
     func adopt(seedQuote: Quote?, updatedAt: Date?) {
         guard let seedQuote, let updatedAt, updatedAt > lastUpdate ?? .distantPast else { return }
+        guard accepts(seedQuote) else { return }
         realtime = seedQuote
-        quote = DetailQuote(realtime: seedQuote, snapshot: snapshot)
+        isStale = false
+        notice = nil
+        quote = DetailQuote(realtime: seedQuote, snapshot: nil)
         lastUpdate = updatedAt
     }
 
@@ -129,37 +128,41 @@ public final class FundDetailStore: Identifiable {
         loadTask = nil
     }
 
-    /// 腾讯实时行情为主，快照补缺。只有从未取得实时行情时才单独展示快照，
-    /// 否则上一交易日的收盘数据会盖掉已展示的实时价。
-    private func loadQuote() async {
-        let api = api
-        let meta = meta
-        async let snapshotResult = try? api.fundQuote(code: meta.code)
+    private func accepts(_ incoming: Quote) -> Bool {
+        guard let previous = realtime?.timestamp, let next = incoming.timestamp else { return true }
+        return next >= previous
+    }
 
+    private func loadQuote() async {
         let latest = try? await api.quotes(for: [meta]).first
         guard !Task.isCancelled else { return }
-        if let latest {
+        if let latest, accepts(latest) {
             realtime = latest
-            showQuote()
+            showQuote(DetailQuote(realtime: latest, snapshot: nil))
+            return
         }
 
-        let latestSnapshot = await snapshotResult
-        guard !Task.isCancelled else { return }
-        if let latestSnapshot { snapshot = latestSnapshot }
-
-        if latest != nil {
-            quote = DetailQuote(realtime: realtime, snapshot: snapshot)
-        } else if realtime == nil, latestSnapshot != nil {
-            showQuote()
-        } else if quote == nil {
+        // 仅在没有腾讯行情时请求快照。等待期间双栏列表可能已经送来新报价。
+        if realtime == nil {
+            let snapshot = try? await api.fundQuote(code: meta.code)
+            guard !Task.isCancelled, realtime == nil else { return }
+            if let snapshot {
+                showQuote(DetailQuote(realtime: nil, snapshot: snapshot))
+                return
+            }
+        }
+        if quote == nil {
             errorMessage = "行情加载失败，请稍后重试"
         } else {
+            isStale = true
             notice = Notice(id: (notice?.id ?? 0) + 1, text: "刷新失败，请稍后重试")
         }
     }
 
-    private func showQuote() {
-        quote = DetailQuote(realtime: realtime, snapshot: snapshot)
+    private func showQuote(_ value: DetailQuote) {
+        quote = value
+        isStale = false
+        notice = nil
         lastUpdate = now()
         loadedAt = lastUpdate
     }

@@ -36,7 +36,9 @@ final class QuoteParserTests: XCTestCase {
     func testIOPVFallsBackToNAV() {
         for invalid in ["", "0.5", "0", "abc"] {
             let quote = QuoteParser.parse(Fixture.quoteLine(iopv: invalid)).first
-            XCTAssertEqual(quote?.iopv, 2.04, "IOPV=\(invalid)")
+            XCTAssertNil(quote?.iopv)
+            XCTAssertEqual(quote?.reference.label, "净值 NAV")
+            XCTAssertEqual(quote?.reference.value, 2.04, "IOPV=\(invalid)")
         }
         XCTAssertEqual(QuoteParser.parse(Fixture.quoteLine(iopv: "0.51")).first?.iopv, 0.51)
     }
@@ -47,6 +49,19 @@ final class QuoteParserTests: XCTestCase {
         XCTAssertNil(quote?.price)
         XCTAssertNil(quote?.iopv)
         XCTAssertNil(quote?.nav)
+    }
+
+    func testQuoteTimeAndInvalidValues() throws {
+        let line = Fixture.quoteLine(price: "1e999", iopv: "0", nav: "-1")
+        let quote = try XCTUnwrap(QuoteParser.parse(line).first)
+        XCTAssertNil(quote.price)
+        XCTAssertNil(quote.reference.value)
+        XCTAssertEqual(quote.timestamp, "2026-01-05 15:00:03")
+        for time in ["", "20260230150000", "20260105250000", "not-a-time"] {
+            XCTAssertNil(ShanghaiTime.quoteTimestamp(time))
+        }
+        XCTAssertNil(ShanghaiTime.snapshotDay("2026-02-29"))
+        XCTAssertTrue(QuoteParser.parse(String(line.dropLast(3))).isEmpty)
     }
 
     func testLeadingNumberMatchesParseFloat() {

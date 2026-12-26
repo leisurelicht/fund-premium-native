@@ -80,7 +80,7 @@ URLSession → FundAPI（解析）→ Rules（计算）→ FundListStore / FundD
 | 实时行情（一次请求全部基金） | `qt.gtimg.cn/q=sh513100,…` | GB18030 文本，`~` 分隔；1 名称、2 代码、3 最新价、4 昨收、5 开盘、30 时间、31 涨跌额、32 涨跌幅、33 最高、34 最低、37 成交额（万）、38 换手率；最后一个 `CNY` 前第 4 位为 IOPV、前第 1 位为 NAV |
 | 日 K | `web.ifzq.gtimg.cn/appstock/app/fqkline/get` | `data[symbol].qfqday`，没有则 `day`；`[日期, 开, 收, 高, 低, 量]` |
 | 申购状态 | `qdiilens.com/v1/rankings/premiums?index=` | `fund.code` / `quote.code`、`rules[].action/status` |
-| 报价快照 | `/funds/{code}/quote` | `market_price`、`iopv`、`price_change_pct`、`indicative_premium_pct`、`prev_close`、`turnover_cny` |
+| 报价快照 | `/funds/{code}/quote` | `trading_date`、`market_price`、`nav`、`iopv`、`price_change_pct`、`indicative_premium_pct`、`prev_close`、`turnover_cny` |
 | 净值历史 | `/funds/{code}/nav-history` | `valuation_date`、`nav` |
 | 溢价历史 | `/funds/{code}/premium-history?range=1y` | `indicative_premium_pct`，缺失时 `official_nav_premium_pct` |
 | 溢价中位数趋势 | `/indices/{slug}/premium-trend?days=90` | `median_indicative_premium_pct`，缺失时 `median_official_nav_premium_pct` |
@@ -91,7 +91,7 @@ URLSession → FundAPI（解析）→ Rules（计算）→ FundListStore / FundD
 
 ## 业务规则摘要
 
-- 溢折率 =（最新价 − 参考净值）/ 参考净值 × 100；IOPV 缺失或 ≤ 0.5 时参考净值取 NAV。
+- 溢折率 =（最新价 − 参考净值）/ 参考净值 × 100；IOPV 缺失或 ≤ 0.5 时取同一来源的有效 NAV。界面标明所用类型，两者均无效时显示 `--`。
 - 涨跌红涨绿跌。溢折率 > 0.5% 红、0 ~ 0.5% 橙、< −0.5% 绿、其余中性。
 - 排序：每个指数首次按溢折率升序，缺失排最后；之后保持该顺序，新基金追加到末尾。
 - 跟踪误差 = std(净值日收益率 − 基准日收益率) × √242，样本方差，近一年，至少 20 个有效样本；按「上海日期 + 基金代码」缓存。美国50 显示「无基准」。
@@ -104,7 +104,7 @@ URLSession → FundAPI（解析）→ Rules（计算）→ FundListStore / FundD
 | 0 ~ 0.5% 溢价的颜色 | 需求写「中性」，源码为橙色。按源码 |
 | 均线 MA5 / MA10 / MA20 | 源码只显示最新数值，不画均线。按源码 |
 | 交易时段的时区 | 源码用设备时区，需求要求北京时间。按需求 |
-| 详情页行情来源 | 源码优先用 QDII Lens 快照，但盘中快照是上一交易日收盘数据，会与列表的价格不一致。这里改为腾讯实时价优先，缺失的字段才用快照补 |
+| 详情页行情来源 | 源码优先用 QDII Lens 快照，但盘中快照是上一交易日收盘数据，会与列表的价格不一致。优先展示腾讯报价，缺失字段不跨来源补算。仅在没有可用腾讯报价时请求快照，标明来源与交易日 |
 | 重新打开弹窗 / 回到前台 | 源码 30 秒内不重复拉取，需求要求立即刷新。按需求；从详情返回列表仍沿用 30 秒规则 |
 | 申购状态某个指数失败 | 源码会丢弃全部指数的结果，这里只影响该指数 |
 | 辅助数据重试 | 源码失败后本次运行不再重试；这里手动刷新或跨天时重试，跨天也会重新拉取趋势与费率（状态栏 App 会连续运行多日） |
@@ -118,11 +118,12 @@ URLSession → FundAPI（解析）→ Rules（计算）→ FundListStore / FundD
 - 超大字体（辅助功能字号）下，走势图的坐标刻度只放大到 AX1，以免挤掉图表；其余文字随系统设置放大。
 - **日 K 接口有访问频率防护。** 短时间连续请求时，腾讯会返回 HTTP 501 拦截页。App 每次打开或刷新详情只请求一次；被拦截时价格图显示占位，稍后刷新即可，不做任何绕过。
 - 这些都是第三方或非官方接口，随时可能限流、改字段或停用。
-- 不识别法定节假日，节假日的工作日时段仍会显示「交易中」，与源码一致。
-- 停牌基金的开高低与源码一样显示上游返回的 0.000。
+- 没有交易所节假日日历，工作日节假日仍可能轮询。状态行只说明自动刷新安排和获取时间，不判断是否开市。
+- 腾讯行情时间取字段 30，按北京时间显示。报价时间不代表 IOPV 估值时间或 NAV 归属日。无法解析时标明未知，时间未变化也不保证行情实时。
+- 时间可比较时，列表和详情拒绝用更早的腾讯报价覆盖已有价格并提示刷新失败。批量缺失的基金仍显示占位，非正开高低显示 `--`。
 - 源仓库没有附带开源许可证（`package.json` 的 license 为空）。自用以外的公开发布前，请先征得原作者许可。
 
-## 验收结果
+## 验收结果（以下为首次提交的历史记录，截图早于本轮调整）
 
 已执行（Linux，Swift 6.1.3）：
 
