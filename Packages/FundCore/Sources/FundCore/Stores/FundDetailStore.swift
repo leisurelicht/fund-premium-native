@@ -108,9 +108,9 @@ public final class FundDetailStore: Identifiable {
         lastUpdate = updatedAt
     }
 
-    /// 首次进入，或数据超过 30 秒时加载。
+    /// 首次进入、加载中断或缓存失效时加载。
     public func loadIfNeeded() async {
-        if !needsReload, let loadedAt, now().timeIntervalSince(loadedAt) <= FundListStore.freshness { return }
+        if !needsReload, FundListStore.isFresh(loadedAt, at: now()) { return }
         await refresh()
     }
 

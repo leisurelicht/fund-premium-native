@@ -204,6 +204,47 @@ final class StoresTests: XCTestCase {
         h.list.stop()
     }
 
+    func testClockRollbackOnDetailReentryReloadsBothCharts() async {
+        let h = makeHarness(at: "2026-01-11 12:00:00")
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        h.stub.on("fqkline", json: #"{"code":0,"data":{"sh513100":{"day":[["2026-01-10",2,2,3,1,1],["2026-01-11",2,2,3,1,1]]}}}"#)
+        h.stub.on("premium-history", json: #"{"data":[{"trading_date":"2026-01-10","indicative_premium_pct":1},{"trading_date":"2026-01-11","indicative_premium_pct":2}]}"#)
+        await detail.loadIfNeeded()
+        XCTAssertEqual(detail.priceChart?.asOfDate, "2026-01-11")
+        XCTAssertEqual(detail.premiumChart?.asOfDate, "2026-01-11")
+
+        // 与详情重新出现时的 .task 一样，走缓存判断，不强制刷新。
+        h.clock.date = Fixture.shanghai("2026-01-10 12:00:00")
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.count("fqkline"), 2)
+        XCTAssertEqual(h.stub.count("premium-history"), 2)
+        XCTAssertEqual(detail.priceChart?.asOfDate, "2026-01-10")
+        XCTAssertEqual(detail.premiumChart?.asOfDate, "2026-01-10")
+        XCTAssertFalse(detail.priceChartRefreshFailed)
+        XCTAssertFalse(detail.premiumChartRefreshFailed)
+        XCTAssertEqual(detail.lastUpdate, h.clock.date)
+
+        await detail.loadIfNeeded()
+        h.clock.date += 30
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), 2)
+        h.clock.date += 0.1
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), 3)
+    }
+
+    func testClockRollbackOnListReturnRefetchesOutsideTradingHours() async {
+        let h = makeHarness()
+        defer { h.list.stop() }
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await h.list.refresh()
+        h.clock.date -= 1
+        h.list.startPolling(force: false)
+        await waitUntil("时钟回拨后返回列表立即更新") { h.list.lastUpdate == h.clock.date }
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), 2)
+    }
+
     func testReturningWithinThirtySecondsDoesNotRefetch() async {
         let h = makeHarness()
         h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())

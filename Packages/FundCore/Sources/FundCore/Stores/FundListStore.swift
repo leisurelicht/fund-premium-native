@@ -7,8 +7,11 @@ import Observation
 @MainActor
 @Observable
 public final class FundListStore {
-    /// 距上次成功拉取不足该时长时，从详情返回列表不重复请求。
-    static let freshness: TimeInterval = 30
+    /// 列表和详情只复用 0 至 30 秒内的缓存。设备时间回拨后需重新拉取。
+    static func isFresh(_ fetchedAt: Date?, at now: Date) -> Bool {
+        guard let fetchedAt else { return false }
+        return (0...30).contains(now.timeIntervalSince(fetchedAt))
+    }
 
     public var selectedIndex: IndexSlug = .nasdaq100 {
         didSet {
@@ -108,12 +111,13 @@ public final class FundListStore {
 
     // MARK: 轮询
 
-    /// 开始轮询。`force` 为 true 时立即刷新，否则仅在数据超过 30 秒时刷新。
+    /// 开始轮询。强制刷新或缓存失效时立即请求。
     func startPolling(force: Bool) {
         pollTask?.cancel()
         let interval = pollInterval
-        let refreshNow = force || lastUpdate.map { now().timeIntervalSince($0) > Self.freshness } ?? true
-        isTrading = ShanghaiTime.isTradingHours(now())
+        let current = now()
+        let refreshNow = force || !Self.isFresh(lastUpdate, at: current)
+        isTrading = ShanghaiTime.isTradingHours(current)
         pollTask = Task { [weak self] in
             // 弹窗打开后立即关闭时，任务会在开始执行前就被取消。
             guard !Task.isCancelled else { return }
