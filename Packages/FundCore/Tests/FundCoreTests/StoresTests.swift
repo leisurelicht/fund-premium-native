@@ -830,6 +830,35 @@ final class StoresTests: XCTestCase {
         XCTAssertEqual(detail.feeText, "--")
     }
 
+    func testFutureKlineCannotBlockRecoveryAcrossShanghaiMidnight() async {
+        let h = makeHarness(at: "2026-01-10 23:59:59")
+        stubDetail(h.stub)
+        let detail = makeDetail(h)
+        let future = #"["2099-01-01",2,2,3,1,1]"#
+        let today = #"["2026-01-10",2,2,3,1,1]"#
+        let tomorrow = #"["2026-01-11",2,2,3,1,1]"#
+        func respond(_ rows: [String]) {
+            h.stub.on("fqkline", json: #"{"code":0,"data":{"sh513100":{"day":[\#(rows.joined(separator: ","))]}}}"#)
+        }
+        respond([future])
+        await detail.refresh()
+        XCTAssertNil(detail.priceChart)
+        XCTAssertTrue(detail.priceChartRefreshFailed)
+        respond([tomorrow, future, today])
+        await detail.refresh()
+        XCTAssertEqual(detail.priceChart?.asOfDate, "2026-01-10")
+        XCTAssertFalse(detail.priceChartRefreshFailed)
+        h.clock.date += 1
+        await detail.refresh()
+        XCTAssertEqual(detail.priceChart?.asOfDate, "2026-01-11")
+        h.clock.date -= 1
+        respond([today])
+        await detail.refresh()
+        XCTAssertEqual(detail.priceChart?.asOfDate, "2026-01-10")
+        XCTAssertFalse(detail.priceChartRefreshFailed)
+        XCTAssertEqual(detail.quote?.priceText, "2.142")
+    }
+
     func testBrokenKlineIsLocalAndRetainedChartHasCutoff() async {
         let h = makeHarness()
         stubDetail(h.stub)

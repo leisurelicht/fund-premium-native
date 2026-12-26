@@ -195,7 +195,10 @@ public final class FundDetailStore: Identifiable {
     private func loadPriceChart() async {
         let klines = try? await api.klines(for: meta)
         guard !Task.isCancelled else { return }
-        if let klines, let chart = PriceChart(klines: klines),
+        let current = now()
+        // 设备时钟校正后，先移除落在未来的缓存，避免它阻挡正常历史。
+        if let cached = priceChart, cached.asOfDate > ShanghaiTime.day(current) { priceChart = nil }
+        if let klines, let chart = PriceChart(klines: klines, now: current),
            chart.asOfDate >= (priceChart?.asOfDate ?? "") {
             priceChart = chart
             priceChartRefreshFailed = false

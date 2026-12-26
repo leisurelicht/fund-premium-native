@@ -1,3 +1,5 @@
+import Foundation
+
 /// 坐标轴上的最大 / 中间 / 最小刻度与起 / 中 / 末日期。
 public struct ChartAxis: Equatable, Sendable {
     public let max: Double
@@ -148,12 +150,13 @@ public struct PriceChart: Equatable, Sendable {
     public let ma10Text: String
     public let ma20Text: String
 
-    public init?(klines: [Kline]) {
+    public init?(klines: [Kline], now: Date = Date()) {
+        let today = ShanghaiTime.day(now)
         let valid = klines.filter { row in
             [row.open, row.close, row.high, row.low].allSatisfy { $0.isFinite && $0 > 0 }
                 && row.low <= Swift.min(row.open, row.close)
                 && row.high >= Swift.max(row.open, row.close)
-                && ShanghaiTime.snapshotDay(row.date) != nil
+                && row.date <= today && ShanghaiTime.snapshotDay(row.date) != nil
         }.sorted { $0.date < $1.date }
         let recent = valid.suffix(60)
         guard let last = recent.last, let low = recent.map(\.low).min(),
