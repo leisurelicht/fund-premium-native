@@ -37,7 +37,13 @@ public final class FundListStore {
 
     @ObservationIgnored private var quoteClocks: [String: QuoteClock] = [:]
     @ObservationIgnored private var retainedCodes: Set<String> = []
-    @ObservationIgnored private var quotes: [String: Quote] = [:]
+    // 保留旧价时一并保留其实际获取时间，不能套用新批次的时间。
+    private struct FetchedQuote {
+        let quote: Quote
+        let fetchedAt: Date
+    }
+
+    @ObservationIgnored private var quotes: [String: FetchedQuote] = [:]
     @ObservationIgnored private var orders: [IndexSlug: PremiumOrder] = [:]
     @ObservationIgnored private var subscriptions: [String: SubscriptionStatus] = [:]
     @ObservationIgnored private var fees: [String: String] = [:]
@@ -90,13 +96,14 @@ public final class FundListStore {
     }
 
     /// 缺报时仍将最近有效行情时间传给首次打开的详情。
-    func seed(for code: String) -> (quote: Quote?, fee: String?, timestamp: String?) {
-        (quotes[code], fees[code], quoteClocks[code]?.latest)
+    func seed(for code: String) -> (quote: Quote?, fee: String?, timestamp: String?, fetchedAt: Date?) {
+        let entry = quotes[code]
+        return (entry?.quote, fees[code], quoteClocks[code]?.latest, entry?.fetchedAt)
     }
 
     /// 回退时保留的旧价仍可展示，但不能当成本轮新报价同步给详情。
     func freshQuote(for code: String) -> Quote? {
-        retainedCodes.contains(code) ? nil : quotes[code]
+        retainedCodes.contains(code) ? nil : quotes[code]?.quote
     }
 
     // MARK: 轮询
@@ -174,19 +181,20 @@ public final class FundListStore {
 
         switch result {
         case .success(let items):
-            var incoming: [String: Quote] = [:]
+            let fetchedAt = now()
+            var incoming: [String: FetchedQuote] = [:]
             retainedCodes.removeAll()
             for item in items {
                 if quoteClocks[item.code, default: QuoteClock()].accept(item.timestamp) {
-                    incoming[item.code] = item
+                    incoming[item.code] = FetchedQuote(quote: item, fetchedAt: fetchedAt)
                 } else {
                     incoming[item.code] = quotes[item.code]
                     retainedCodes.insert(item.code)
                 }
             }
             quotes = incoming
-            lastUpdate = now()
-            isTrading = ShanghaiTime.isTradingHours(now())
+            lastUpdate = fetchedAt
+            isTrading = ShanghaiTime.isTradingHours(fetchedAt)
             isStale = !retainedCodes.isEmpty
             notice = nil
             errorMessage = nil
@@ -209,7 +217,7 @@ public final class FundListStore {
             let list = FundPool.funds(in: index).map { fund in
                 FundCard(
                     meta: fund,
-                    quote: quotes[fund.code],
+                    quote: quotes[fund.code]?.quote,
                     subscription: subscriptions[fund.code],
                     trackingError: trackingErrorTexts[fund.code],
                     fee: fees[fund.code]

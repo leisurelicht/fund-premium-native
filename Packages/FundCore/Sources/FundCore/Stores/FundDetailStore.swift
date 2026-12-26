@@ -50,6 +50,7 @@ public final class FundDetailStore: Identifiable {
         trackingErrors: TrackingErrorProvider,
         seedQuote: Quote? = nil,
         seedTimestamp: String? = nil,
+        seedFetchedAt: Date? = nil,
         seedFee: String? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -59,6 +60,8 @@ public final class FundDetailStore: Identifiable {
         self.now = now
         realtime = seedQuote
         realtimeClock = QuoteClock(seedQuote?.timestamp ?? seedTimestamp)
+        // 种子只代表列表已取得这笔报价，首次加载详情仍需请求图表等数据。
+        lastUpdate = seedQuote == nil ? nil : seedFetchedAt
         quote = seedQuote.map { DetailQuote(realtime: $0, snapshot: nil) }
         feeText = seedFee ?? FundFormat.placeholder
         trackingErrorText = meta.index.hasBenchmark

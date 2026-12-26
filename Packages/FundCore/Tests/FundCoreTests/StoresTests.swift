@@ -342,6 +342,79 @@ final class StoresTests: XCTestCase {
         stub.on("513100/quote", json: #"{"data":{"market_price":2.2}}"#)
     }
 
+    func testSeedDoesNotSkipInitialLoadOrClearFailureOnReopen() async {
+        let h = makeHarness()
+        let model = FundAppModel(api: h.api, defaults: h.defaults)
+        defer { model.list.stop() }
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await model.list.refresh()
+        model.open("513100")
+        let detail = model.detail(for: "513100")!
+        XCTAssertEqual(detail.lastUpdate, model.list.lastUpdate)
+        h.stub.on("qt.gtimg.cn", error: .timedOut)
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), 2)
+        XCTAssertEqual(h.stub.count("fqkline"), 1)
+        XCTAssertTrue(detail.isStale)
+        let failure = detail.notice
+        XCTAssertNotNil(failure)
+        model.path = []
+        model.open("513100")
+        XCTAssertTrue(detail.isStale)
+        XCTAssertEqual(detail.notice, failure)
+        XCTAssertEqual(detail.lastUpdate, model.list.lastUpdate)
+
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes(price: "2.300"))
+        await model.list.refresh()
+        model.syncFeaturedDetail()
+        XCTAssertEqual(detail.quote?.priceText, "2.300")
+        XCTAssertFalse(detail.isStale)
+        XCTAssertNil(detail.notice)
+    }
+
+    func testSameSeedDuringDetailRequestPreservesRealFailure() async {
+        let h = makeHarness()
+        let model = FundAppModel(api: h.api, defaults: h.defaults)
+        defer { model.list.stop() }
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await model.list.refresh()
+        model.open("513100")
+        let detail = model.detail(for: "513100")!
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        h.stub.on("qt.gtimg.cn") { _ in
+            for await _ in gate { break }
+            throw URLError(.timedOut)
+        }
+        let pending = Task { await detail.loadIfNeeded() }
+        await waitUntil("种子行情展示后仍请求详情") { h.stub.count("qt.gtimg.cn") == 2 }
+        model.syncFeaturedDetail()
+        XCTAssertTrue(detail.isRefreshing)
+        release.finish()
+        await pending.value
+        XCTAssertFalse(detail.isRefreshing)
+        XCTAssertTrue(detail.isStale)
+        XCTAssertNotNil(detail.notice)
+        XCTAssertEqual(detail.lastUpdate, model.list.lastUpdate)
+    }
+
+    func testRetainedSeedKeepsOriginalFetchTime() async {
+        let h = makeHarness()
+        let model = FundAppModel(api: h.api, defaults: h.defaults)
+        defer { model.list.stop() }
+        h.stub.on("qt.gtimg.cn", data: Fixture.allQuotes())
+        await model.list.refresh()
+        let original = model.list.lastUpdate
+        let older = Fixture.quoteLine(price: "1.900").replacingOccurrences(of: "20260105", with: "20260104")
+        h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(older + Fixture.quoteLine(code: "159501")))
+        await model.list.refresh()
+        XCTAssertFalse(original == model.list.lastUpdate)
+        let retained = model.detail(for: "513100")!
+        XCTAssertEqual(retained.quote?.priceText, "2.142")
+        XCTAssertEqual(retained.lastUpdate, original)
+        XCTAssertEqual(model.detail(for: "159501")?.lastUpdate, model.list.lastUpdate)
+        XCTAssertNil(model.detail(for: "513500")?.lastUpdate)
+    }
+
     func testReopenPrefersNewerMarketTimeOverLateHiddenDetail() async {
         let h = makeHarness()
         let model = FundAppModel(api: h.api, defaults: h.defaults)
