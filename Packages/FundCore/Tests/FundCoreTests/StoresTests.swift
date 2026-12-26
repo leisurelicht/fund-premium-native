@@ -342,6 +342,84 @@ final class StoresTests: XCTestCase {
         stub.on("513100/quote", json: #"{"data":{"market_price":2.2}}"#)
     }
 
+    func testReopenPrefersNewerMarketTimeOverLateHiddenDetail() async {
+        let h = makeHarness()
+        let model = FundAppModel(api: h.api, defaults: h.defaults)
+        defer { model.list.stop() }
+        model.open("513100")
+        let detail = model.detail(for: "513100")!
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        h.stub.on("qt.gtimg.cn") { _ in
+            for await _ in gate { break }
+            let old = Fixture.quoteLine(price: "1.900").replacingOccurrences(of: "150003", with: "100100")
+            return HTTPResponse(status: 200, body: Fixture.gb18030(old))
+        }
+        let pending = Task { await detail.refresh() }
+        await waitUntil("详情请求在途") { h.stub.count("qt.gtimg.cn") == 1 }
+        model.path = []
+        let new = Fixture.quoteLine(price: "2.300").replacingOccurrences(of: "150003", with: "100200")
+        h.stub.on("qt.gtimg.cn", data: Fixture.gb18030(new))
+        await model.list.refresh()
+        release.finish()
+        await pending.value
+        XCTAssertEqual(detail.quote?.priceText, "1.900")
+        guard let detailFetch = detail.lastUpdate, let listFetch = model.list.lastUpdate else {
+            XCTFail("列表与详情都应记录获取时间")
+            return
+        }
+        XCTAssertGreaterThan(detailFetch, listFetch)
+        let requests = h.stub.count("qt.gtimg.cn")
+        model.open("513100")
+        await detail.loadIfNeeded()
+        XCTAssertEqual(h.stub.count("qt.gtimg.cn"), requests)
+        XCTAssertEqual(detail.quote?.priceText, "2.300")
+        XCTAssertEqual(detail.lastUpdate, model.list.lastUpdate)
+        XCTAssertFalse(detail.isStale)
+        XCTAssertFalse(detail.isRefreshing)
+        XCTAssertNil(detail.notice)
+    }
+
+    func testAdoptionUsesFetchTimeForTiesAndUndatedQuotes() async {
+        for time in ["20260105100100", ""] {
+            let h = makeHarness()
+            let detail = makeDetail(h)
+            func row(_ price: String) -> Quote {
+                QuoteParser.parse(Fixture.quoteLine(price: price)
+                    .replacingOccurrences(of: "20260105150003", with: time))[0]
+            }
+            detail.adopt(seedQuote: row("2.100"), updatedAt: h.clock.date)
+            detail.adopt(seedQuote: row("1.900"), updatedAt: h.clock.date - 1)
+            XCTAssertEqual(detail.quote?.priceText, "2.100")
+            XCTAssertEqual(detail.lastUpdate, h.clock.date)
+            detail.adopt(seedQuote: row("2.300"), updatedAt: h.clock.date + 1)
+            XCTAssertEqual(detail.quote?.priceText, "2.300")
+            XCTAssertEqual(detail.lastUpdate, h.clock.date + 1)
+        }
+    }
+
+    func testNewerMarketTimeFromOverlappingDetailRequest() async {
+        let h = makeHarness()
+        let detail = makeDetail(h)
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        h.stub.on("qt.gtimg.cn") { _ in
+            for await _ in gate { break }
+            let new = Fixture.quoteLine(price: "2.400").replacingOccurrences(of: "150003", with: "100300")
+            return HTTPResponse(status: 200, body: Fixture.gb18030(new))
+        }
+        let pending = Task { await detail.refresh() }
+        await waitUntil("等待列表同步") { h.stub.count("qt.gtimg.cn") == 1 }
+        let row = Fixture.quoteLine(price: "2.300").replacingOccurrences(of: "150003", with: "100200")
+        detail.adopt(seedQuote: QuoteParser.parse(row).first, updatedAt: h.clock.date - 1)
+        XCTAssertTrue(detail.isRefreshing)
+        release.finish()
+        await pending.value
+        XCTAssertEqual(detail.quote?.priceText, "2.400")
+        XCTAssertEqual(detail.lastUpdate, h.clock.date)
+        XCTAssertFalse(detail.isRefreshing)
+        XCTAssertFalse(detail.isStale)
+        XCTAssertNil(detail.notice)
+    }
+
     func testCachedDetailClockOnReopen() async {
         await checkCachedClock(afterFailure: true) { model in
             model.open("513100")

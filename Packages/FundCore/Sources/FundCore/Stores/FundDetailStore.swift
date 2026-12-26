@@ -83,10 +83,18 @@ public final class FundDetailStore: Identifiable {
         _ = realtimeClock.accept(timestamp)
     }
 
+    /// 与当前展示的腾讯报价比较。防回退时钟可能已由列表推进，不能代替展示值的时间。
+    private func isNewer(_ incoming: Quote, fetchedAt: Date) -> Bool {
+        if let current = realtime?.timestamp, let next = incoming.timestamp, next != current {
+            return next > current
+        }
+        return fetchedAt > (lastUpdate ?? .distantPast)
+    }
+
     /// 用列表中更新的行情替换较旧的行情。
     func adopt(seedQuote: Quote?, updatedAt: Date?) {
-        guard let seedQuote, let updatedAt, updatedAt > lastUpdate ?? .distantPast else { return }
-        guard seedQuote.code == meta.code, realtimeClock.accept(seedQuote.timestamp) else { return }
+        guard let seedQuote, let updatedAt, seedQuote.code == meta.code,
+              isNewer(seedQuote, fetchedAt: updatedAt), realtimeClock.accept(seedQuote.timestamp) else { return }
         adoptionVersion += 1
         realtime = seedQuote
         isStale = false
@@ -143,19 +151,24 @@ public final class FundDetailStore: Identifiable {
     private func loadQuote(version: Int) async {
         guard version == adoptionVersion else { return }
         let latest = try? await api.quotes(for: [meta]).first
-        guard !Task.isCancelled, version == adoptionVersion else { return }
-        if let latest, realtimeClock.accept(latest.timestamp) {
+        guard !Task.isCancelled else { return }
+        let fetchedAt = now()
+        let superseded = version != adoptionVersion
+        if let latest, !superseded || isNewer(latest, fetchedAt: fetchedAt),
+           realtimeClock.accept(latest.timestamp) {
             realtime = latest
-            showQuote(DetailQuote(realtime: latest, snapshot: nil))
+            showQuote(DetailQuote(realtime: latest, snapshot: nil), fetchedAt: fetchedAt)
             return
         }
+        // 同步后迟到的失败或较旧报价不能把刚采用的列表行情标为刷新失败。
+        guard !superseded else { return }
 
         // 仅在没有腾讯行情时请求快照。等待期间双栏列表可能已经送来新报价。
         if realtime == nil {
             let snapshot = try? await api.fundQuote(code: meta.code)
             guard !Task.isCancelled, version == adoptionVersion else { return }
             if let snapshot, snapshotClock.accept(ShanghaiTime.snapshotDay(snapshot.tradingDate)) {
-                showQuote(DetailQuote(realtime: nil, snapshot: snapshot))
+                showQuote(DetailQuote(realtime: nil, snapshot: snapshot), fetchedAt: now())
                 return
             }
         }
@@ -167,12 +180,12 @@ public final class FundDetailStore: Identifiable {
         }
     }
 
-    private func showQuote(_ value: DetailQuote) {
+    private func showQuote(_ value: DetailQuote, fetchedAt: Date) {
         quote = value
         isStale = false
         notice = nil
-        lastUpdate = now()
-        loadedAt = lastUpdate
+        lastUpdate = fetchedAt
+        loadedAt = fetchedAt
     }
 
     private func loadPriceChart() async {
