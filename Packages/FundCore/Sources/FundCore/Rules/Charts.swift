@@ -88,7 +88,10 @@ public struct PremiumChart: Equatable, Sendable {
 
     public init?(points: [PremiumPoint]) {
         let recent = points
-            .compactMap { point in point.premium.map { (date: point.date, value: $0) } }
+            .compactMap { point -> (date: String, value: Double)? in
+                guard let value = point.premium, value.isFinite else { return nil }
+                return (point.date, value)
+            }
             .sorted { $0.date < $1.date }
             .suffix(90)
         let values = recent.map(\.value)
@@ -107,7 +110,12 @@ public struct PremiumChart: Equatable, Sendable {
         }
         if axisMax - axisMin < 0.01 { axisMax = axisMin + 0.01 }
 
-        let minimumHeight = (axisMax - axisMin) * 0.004
+        // 有限的高低点在计算跨度、留白或合计时仍可能溢出。
+        let span = axisMax - axisMin
+        let sum = values.reduce(0, +)
+        guard axisMin.isFinite, axisMax.isFinite, span.isFinite, span > 0,
+              (axisMin + axisMax).isFinite, sum.isFinite else { return nil }
+        let minimumHeight = span * 0.004
         bars = recent.enumerated().map { index, item in
             let magnitude = Swift.max(abs(item.value), minimumHeight)
             return Bar(
@@ -123,7 +131,7 @@ public struct PremiumChart: Equatable, Sendable {
         }
         latestText = FundFormat.percent(last)
         latestTone = ChangeTone(last)
-        averageText = FundFormat.percent(values.reduce(0, +) / Double(values.count))
+        averageText = FundFormat.percent(sum / Double(values.count))
         rangeText = "\(FundFormat.plainPercent(low)) ~ \(FundFormat.plainPercent(high))"
     }
 }

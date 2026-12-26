@@ -33,6 +33,17 @@ final class ChartsTests: XCTestCase {
         XCTAssertNil(TrendChart(points: []))
     }
 
+    func testPremiumChartRejectsOverflowBeforeRendering() throws {
+        for values: [Double?] in [[-1e308, 1e308], [-8e307, 8e307], [.greatestFiniteMagnitude],
+                                  [1e308, 1e308], [.nan, .infinity]] {
+            XCTAssertNil(PremiumChart(points: premiums(values)))
+        }
+        let chart = try XCTUnwrap(PremiumChart(points: premiums([.nan, 1.5, -.infinity])))
+        XCTAssertEqual(chart.bars.count, 1)
+        XCTAssertTrue(chart.axis.min.isFinite && chart.axis.max.isFinite)
+        XCTAssertLessThan(chart.axis.min, chart.axis.max)
+    }
+
     func testPremiumChartMixed() throws {
         let chart = try XCTUnwrap(PremiumChart(points: premiums([nil, -1, 3, 0])))
         XCTAssertEqual(chart.bars.map(\.value), [-1, 3, 0])
