@@ -62,16 +62,18 @@ struct RootView: View {
     private var stackLayout: some View {
         NavigationStack(path: $model.path) {
             FundListView(model: model)
-                .navigationTitle("涨了吗")
-                .navigationBarTitleDisplayMode(.inline)
-                .navigationDestination(for: String.self) { detail(for: $0) }
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: String.self) { code in
+                    detail(for: code)
+                        .toolbar(.visible, for: .navigationBar)
+                }
         }
     }
 
     private var splitLayout: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             FundListView(model: model, selectedCode: model.featuredCode)
-                .navigationTitle("涨了吗")
+                // 双栏的导航栏承载系统侧边栏按钮，只移除标题。
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationSplitViewColumnWidth(min: 280, ideal: width?.sidebar ?? 380, max: 480)
         } detail: {
